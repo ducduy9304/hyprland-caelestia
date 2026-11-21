@@ -204,6 +204,9 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("fcitx5 -d --replace")
     -- Hyprland doesn't run ~/.config/autostart, so start the NetBird tray here
     hl.exec_cmd("netbird-ui")
+    -- GNOME turns Bluetooth off with an rfkill block that systemd-rfkill restores at boot.
+    -- The shell's toggle only sets Powered, which BlueZ refuses while blocked, so it flips straight back off
+    hl.exec_cmd("rfkill unblock bluetooth")
 end)
 
 -- Any screen on HDMI runs at its highest refresh rate unless monitors.lua names it.
