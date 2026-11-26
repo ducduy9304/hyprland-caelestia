@@ -435,6 +435,7 @@ Every row here happened on the reference machine.
 | An HDMI screen that can do 144 Hz always starts at 100 Hz | A fixed `HDMI-A-1` rule at `1920x1080@99.65` (meant for a 100 Hz MSI screen) sat in `~/.config/hypr/hyprland.lua`, so any screen on that port got the closest mode, 100 Hz | `hypr-user.lua` sets `HDMI-A-1` to `highrr`. Screens that need a fixed mode get a `desc:` line in `monitors.lua` |
 | Ubuntu 24.04: clicking the screenshot notification does nothing | Swappy comes from Nix there, and GDM sessions never put `~/.nix-profile/bin` on PATH | `hypr-user.lua` appends `~/.nix-profile/bin` to PATH |
 | Ubuntu 24.04 NVIDIA desktop: the screen looks dim and yellow in Hyprland | The gammastep that Caelestia starts tints the screen even at 6500K | `bin/gammastep` is a no-op that shadows `/usr/bin/gammastep`; delete it to bring night light back |
+| Nautilus (`Super + E`) takes up to two minutes to open | `localsearch-3.service` (Tracker) has `ConditionEnvironment=XDG_SESSION_CLASS=user`. GNOME puts that variable into the systemd user manager, Hyprland does not, so the unit is skipped and Nautilus waits for the D-Bus activation to time out (120 s) | `hypr-user.lua` runs `systemctl --user import-environment XDG_SESSION_CLASS` at login |
 | NVIDIA looks awake at 8 W in `nvidia-smi` | `nvidia-smi` wakes the card to read it | Read `power/runtime_status` in sysfs instead |
 
 ## Updating and rolling back
