@@ -440,6 +440,7 @@ Every row here happened on the reference machine.
 Before every big update, take a snapshot: `sudo timeshift --create --comments "before upgrade"`. Then:
 
 - `sudo apt update && sudo apt upgrade` (not `full-upgrade`). Watch for `hyprland`, `nvidia-*`, `linux-image-*` and `mesa` in the list. Reboot after kernel or NVIDIA updates.
+| Nautilus (`Super + E`) takes up to two minutes to open | `localsearch-3.service` (Tracker) has `ConditionEnvironment=XDG_SESSION_CLASS=user`. GNOME puts that variable into the systemd user manager, Hyprland does not, so the unit is skipped and Nautilus waits for the D-Bus activation to time out (120 s) | `hypr-user.lua` runs `systemctl --user import-environment XDG_SESSION_CLASS` at login |
 - After an NVIDIA driver version change, run `install-nixgl-nvidia` before booting in dGPU mode.
 - Update Caelestia's shell and CLI separately: change the `cli` commit in `home/.config/caelestia/nix/flake.nix`, run `nix flake update --flake path:<this-repo>/home/.config/caelestia/nix`, then `nix profile upgrade nix`. If a patch in that folder no longer applies, fix or drop it. The recorder's store path changes too, so put the new one in the polkit rule (Phase 6). Update the dots by copying a fresh `hypr/` folder (Phase 5). Personal files in `~/.config/caelestia` are never touched.
 - Roll Hyprland back to Ubuntu's own packages: `sudo ppa-purge ppa:cppiber/hyprland`.
