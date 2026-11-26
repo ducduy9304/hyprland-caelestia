@@ -174,6 +174,9 @@ After editing a Hyprland file, run `hyprctl reload`. A red bar at the top means 
 | `.config/autostart/org.fcitx.Fcitx5.desktop` | Starts fcitx5 in the GNOME session |
 | `.local/share/applications/network.cycles.wdisplays.desktop` | Names the monitor settings app "wdisplays" so the launcher finds it |
 | `.local/share/applications/zotero.desktop` | Starts Zotero from `/opt/zotero` with a plain path, because the Caelestia launcher cannot run the `%k` trick in Zotero's own desktop file |
+| `.local/share/applications/peazip.desktop` | PeaZip in the launcher and as the archive opener, through the dark-mode wrapper |
+| `.local/share/nautilus-python/extensions/peazip_menu.py` | PeaZip submenu in Nautilus' right-click menu: add to archive, extract, extract here, test |
+| `.local/bin/peazip` | Starts PeaZip with a dark theme, which its Qt6 build does not pick up on its own |
 | `.local/bin/caelestia` | Runs the Nix-built shell through nixGL (Mesa or NVIDIA) |
 | `.local/bin/install-nixgl-nvidia` | Builds nixGLNvidia for the running driver. Run after each NVIDIA driver update |
 | `.local/bin/capture` | Screenshot and screen recording for `Super + Shift + S` and `Super + Shift + R` |

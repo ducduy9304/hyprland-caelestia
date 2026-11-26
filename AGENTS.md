@@ -181,6 +181,12 @@ sudo apt install -y foot thunar fuzzel cliphist gammastep trash-cli fonts-jetbra
 
 The configs also call three apps that come from their vendors' own apt repos, not Ubuntu's: `brave-browser` (brave.com/linux), `code` (VS Code, packages.microsoft.com) and `netbird-ui` (netbird.io). Install the ones the person uses and adapt the rest (see "Adapt these values").
 
+PeaZip (archiver with a right-click menu in Nautilus) is not in the Ubuntu archive either. Download the Qt6 `.deb` from [the PeaZip releases](https://github.com/peazip/PeaZip/releases) (`peazip_<version>.LINUX.Qt6-1_amd64.deb`; 11.4.0 on the reference machine) and install it with `python3-nautilus`, which loads the menu extension:
+
+```bash
+sudo apt install ./peazip_*.LINUX.Qt6-1_amd64.deb python3-nautilus
+```
+
 Ubuntu 24.04: drop `swappy` and `ptyxis` from that line. Install swappy with `nix profile add nixpkgs#swappy` after Nix is in, and keep `gnome-terminal` (or install Ptyxis from Flathub as `app.devsuite.Ptyxis`), then change `terminal` in `hypr-vars.lua` and `general.apps.terminal` in `shell.json` to match.
 
 Fedora (names researched, not tested):
@@ -319,6 +325,7 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | Starts polkit agent, fcitx5, NetBird tray at login | `hypr-user.lua` |
 | Monitor resolution, refresh rate and position with wdisplays (shows up as "wdisplays" in the launcher). It only changes the layout until logout; to keep one, write `hl.monitor({ output = "desc:...", mode = "1920x1080@165", position = "0x0", scale = 1 })` lines into `~/.config/hypr/monitors.lua` (values from `hyprctl monitors`), which `hypr-user.lua` loads | `hypr-user.lua`, `share/applications/network.cycles.wdisplays.desktop` |
 | Zotero opens from the launcher. Its own `zotero.desktop` finds the install folder through `%k`, which Quickshell leaves empty, so this copy calls `/opt/zotero/zotero` directly. Change the path if Zotero lives somewhere else | `share/applications/zotero.desktop` |
+| PeaZip submenu in Nautilus' right-click menu (add to archive, extract, extract here, extract to a new folder, test), in both sessions; restart Nautilus (`nautilus -q`) to load it. PeaZip opens dark through a wrapper and is listed as an archive opener | `share/nautilus-python/extensions/peazip_menu.py`, `share/applications/peazip.desktop`, `bin/peazip` |
 | Default apps, cursor, disabled default binds | `hypr-vars.lua` |
 | Notification click runs its action, launcher size, weather, no session gif, terminal | `shell.json` |
 | Thinner bar | `shell-tokens.json` |
@@ -433,6 +440,7 @@ Every row here happened on the reference machine.
 | Bluetooth turns itself back off right after switching it on in the shell | Turning Bluetooth off in GNOME sets an rfkill soft block, and `systemd-rfkill` restores it at every boot. The shell's toggle only sets `Powered`, which BlueZ refuses while blocked (`PowerState: off-blocked`) | `hypr-user.lua` runs `rfkill unblock bluetooth` at login, and the `systemd-rfkill` mask in Phase 8 stops the block coming back at boot. Mid-session: run it by hand |
 | Going fullscreen in the browser takes seconds, with a message that 10-bit colour is not supported | `render:cm_auto_hdr` switches an HDR-capable monitor to HDR when a fullscreen window shows HDR video. That forces a modeset and needs a 10-bit link, which 1080p 144 Hz over HDMI did not give | `cm_auto_hdr = 0` in `hypr-user.lua` |
 | An HDMI screen that can do 144 Hz always starts at 100 Hz | A fixed `HDMI-A-1` rule at `1920x1080@99.65` (meant for a 100 Hz MSI screen) sat in `~/.config/hypr/hyprland.lua`, so any screen on that port got the closest mode, 100 Hz | `hypr-user.lua` sets `HDMI-A-1` to `highrr`. Screens that need a fixed mode get a `desc:` line in `monitors.lua` |
+| Nautilus (`Super + E`) takes up to two minutes to open | `localsearch-3.service` (Tracker) has `ConditionEnvironment=XDG_SESSION_CLASS=user`. GNOME puts that variable into the systemd user manager, Hyprland does not, so the unit is skipped and Nautilus waits for the D-Bus activation to time out (120 s) | `hypr-user.lua` runs `systemctl --user import-environment XDG_SESSION_CLASS` at login |
 | NVIDIA looks awake at 8 W in `nvidia-smi` | `nvidia-smi` wakes the card to read it | Read `power/runtime_status` in sysfs instead |
 
 ## Updating and rolling back
@@ -440,7 +448,6 @@ Every row here happened on the reference machine.
 Before every big update, take a snapshot: `sudo timeshift --create --comments "before upgrade"`. Then:
 
 - `sudo apt update && sudo apt upgrade` (not `full-upgrade`). Watch for `hyprland`, `nvidia-*`, `linux-image-*` and `mesa` in the list. Reboot after kernel or NVIDIA updates.
-| Nautilus (`Super + E`) takes up to two minutes to open | `localsearch-3.service` (Tracker) has `ConditionEnvironment=XDG_SESSION_CLASS=user`. GNOME puts that variable into the systemd user manager, Hyprland does not, so the unit is skipped and Nautilus waits for the D-Bus activation to time out (120 s) | `hypr-user.lua` runs `systemctl --user import-environment XDG_SESSION_CLASS` at login |
 - After an NVIDIA driver version change, run `install-nixgl-nvidia` before booting in dGPU mode.
 - Update Caelestia's shell and CLI separately: change the `cli` commit in `home/.config/caelestia/nix/flake.nix`, run `nix flake update --flake path:<this-repo>/home/.config/caelestia/nix`, then `nix profile upgrade nix`. If a patch in that folder no longer applies, fix or drop it. The recorder's store path changes too, so put the new one in the polkit rule (Phase 6). Update the dots by copying a fresh `hypr/` folder (Phase 5). Personal files in `~/.config/caelestia` are never touched.
 - Roll Hyprland back to Ubuntu's own packages: `sudo ppa-purge ppa:cppiber/hyprland`.
