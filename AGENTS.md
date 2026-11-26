@@ -444,6 +444,7 @@ Every row here happened on the reference machine.
 | Ubuntu 24.04: clicking the screenshot notification does nothing | Swappy comes from Nix there, and GDM sessions never put `~/.nix-profile/bin` on PATH | `hypr-user.lua` appends `~/.nix-profile/bin` to PATH |
 | Ubuntu 24.04 NVIDIA desktop: the screen looks dim and yellow in Hyprland | The gammastep that Caelestia starts tints the screen even at 6500K | `bin/gammastep` is a no-op that shadows `/usr/bin/gammastep`; delete it to bring night light back |
 | Nautilus (`Super + E`) takes up to two minutes to open | `localsearch-3.service` (Tracker) has `ConditionEnvironment=XDG_SESSION_CLASS=user`. GNOME puts that variable into the systemd user manager, Hyprland does not, so the unit is skipped and Nautilus waits for the D-Bus activation to time out (120 s) | `hypr-user.lua` runs `systemctl --user import-environment XDG_SESSION_CLASS` at login |
+| Nautilus "Open in Terminal" seems to do nothing | `xdg-terminal-exec` has no terminal list for Hyprland on Ubuntu, so it runs plain `ptyxis`, which opens a tab in a Ptyxis window that may sit on another workspace | `~/.config/hyprland-xdg-terminals.list` picks Ptyxis' `new-window` action. Delete `~/.cache/xdg-terminal-exec` after changing it |
 | NVIDIA looks awake at 8 W in `nvidia-smi` | `nvidia-smi` wakes the card to read it | Read `power/runtime_status` in sysfs instead |
 
 ## Updating and rolling back
