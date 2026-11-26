@@ -1,0 +1,72 @@
+diff -ruN a/modules/bar/components/workspaces/ActiveIndicator.qml b/modules/bar/components/workspaces/ActiveIndicator.qml
+--- a/modules/bar/components/workspaces/ActiveIndicator.qml
++++ b/modules/bar/components/workspaces/ActiveIndicator.qml
+@@ -79,4 +79,16 @@
+ 
+         anchors.horizontalCenter: parent.horizontalCenter
+     }
++
++    // The colouriser tints everything under the indicator; draw the app icons again on top in their own colours
++    ShaderEffectSource {
++        readonly property Item src: root.activeWs?.windowsItem ?? null
++
++        visible: !!src
++        sourceItem: src
++        x: colouriser.x + (root.activeWs?.x ?? 0) + (src?.x ?? 0)
++        y: colouriser.y + (root.activeWs?.LazyListView.layoutY ?? 0) + (src?.y ?? 0)
++        width: src?.width ?? 0
++        height: src?.height ?? 0
++    }
+ }
+diff -ruN a/modules/bar/components/workspaces/Workspace.qml b/modules/bar/components/workspaces/Workspace.qml
+--- a/modules/bar/components/workspaces/Workspace.qml
++++ b/modules/bar/components/workspaces/Workspace.qml
+@@ -4,6 +4,7 @@
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Hyprland
++import Quickshell.Widgets
+ import M3Shapes
+ import Caelestia.Components
+ import Caelestia.Config
+@@ -19,6 +20,7 @@
+     required property int activeWsId
+     required property int ws
+     required property HyprlandMonitor monitor
++    readonly property Item windowsItem: windows // read by ActiveIndicator to draw the icons uncoloured
+ 
+     required property int displayType
+     required property bool showWindows
+@@ -232,18 +234,26 @@
+                     }
+                 }
+ 
+-                delegate: MaterialIcon {
++                // The app's own icon instead of a generic category glyph, so each window is recognisable
++                delegate: Item {
+                     id: win
+ 
+                     required property var modelData
+                     required property int index // Needed, LazyListView will fail to set it if it doesn't exist
+ 
+-                    grade: 0
+-                    horizontalAlignment: Text.AlignHCenter
+-                    text: Icons.getAppCategoryIcon(modelData.lastIpcObject.class, "terminal")
+-                    color: root.onOtherMonitor ? root.offMonitorColour : Colours.palette.m3onSurfaceVariant
++                    implicitWidth: Tokens.sizes.bar.innerWidth
++                    implicitHeight: icon.implicitSize + Tokens.padding.extraSmall
+ 
+-                    opacity: LazyListView.adding || LazyListView.removing ? 0 : 1
++                    opacity: LazyListView.adding || LazyListView.removing ? 0 : root.onOtherMonitor ? 0.5 : 1
++
++                    IconImage {
++                        id: icon
++
++                        anchors.centerIn: parent
++                        asynchronous: true
++                        implicitSize: Tokens.sizes.bar.innerWidth - Tokens.padding.small * 2
++                        source: Icons.getAppIcon(win.modelData.lastIpcObject.class ?? "", "application-x-executable")
++                    }
+ 
+                     Behavior on opacity {
+                         Anim {
