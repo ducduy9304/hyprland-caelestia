@@ -2,10 +2,13 @@ local home = os.getenv("HOME")
 
 -- Put the nixGL wrapper in ~/.local/bin ahead of the plain Nix binary.
 -- Checked first because every `hyprctl reload` runs this file again.
+-- ~/.nix-profile/bin goes last for apps the 24.04 archive lacks (swappy); GDM sessions never add it.
 local path = os.getenv("PATH")
-if not (":" .. path .. ":"):find(":" .. home .. "/.local/bin:", 1, true) then
-    hl.env("PATH", home .. "/.local/bin:" .. path)
-end
+local function has(dir) return (":" .. path .. ":"):find(":" .. dir .. ":", 1, true) end
+local new = path
+if not has(home .. "/.nix-profile/bin") then new = new .. ":" .. home .. "/.nix-profile/bin" end
+if not has(home .. "/.local/bin") then new = home .. "/.local/bin:" .. new end
+if new ~= path then hl.env("PATH", new) end
 
 -- Vietnamese input with fcitx5-bamboo; GTK_IM_MODULE stays unset so GTK uses Wayland text-input.
 -- The same values live in ~/.config/environment.d/90-fcitx5.conf for the GNOME session.

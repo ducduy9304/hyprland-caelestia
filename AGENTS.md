@@ -431,6 +431,8 @@ Every row here happened on the reference machine.
 | Pairing a headset from the Bluetooth panel seems to fail, or it is forgotten after disconnecting | No pairing agent runs in Hyprland, and BlueZ (`AlwaysPairable = false`) keeps the adapter non-pairable without one, so the device pairs without bonding | `bt-pairing.patch` |
 | Going fullscreen in the browser takes seconds, with a message that 10-bit colour is not supported | `render:cm_auto_hdr` switches an HDR-capable monitor to HDR when a fullscreen window shows HDR video. That forces a modeset and needs a 10-bit link, which 1080p 144 Hz over HDMI did not give | `cm_auto_hdr = 0` in `hypr-user.lua` |
 | An HDMI screen that can do 144 Hz always starts at 100 Hz | A fixed `HDMI-A-1` rule at `1920x1080@99.65` (meant for a 100 Hz MSI screen) sat in `~/.config/hypr/hyprland.lua`, so any screen on that port got the closest mode, 100 Hz | `hypr-user.lua` sets `HDMI-A-1` to `highrr`. Screens that need a fixed mode get a `desc:` line in `monitors.lua` |
+| Ubuntu 24.04: clicking the screenshot notification does nothing | Swappy comes from Nix there, and GDM sessions never put `~/.nix-profile/bin` on PATH | `hypr-user.lua` appends `~/.nix-profile/bin` to PATH |
+| Ubuntu 24.04 NVIDIA desktop: the screen looks dim and yellow in Hyprland | The gammastep that Caelestia starts tints the screen even at 6500K | `bin/gammastep` is a no-op that shadows `/usr/bin/gammastep`; delete it to bring night light back |
 | NVIDIA looks awake at 8 W in `nvidia-smi` | `nvidia-smi` wakes the card to read it | Read `power/runtime_status` in sysfs instead |
 
 ## Updating and rolling back

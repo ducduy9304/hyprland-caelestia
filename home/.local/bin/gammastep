@@ -1,0 +1,5 @@
+#!/bin/sh
+# Night light off. Caelestia's dots start gammastep at login, and on this NVIDIA desktop it tints
+# the screen dim yellow even at 6500K. ~/.local/bin is first on PATH, so this wins over /usr/bin.
+# Delete this file to bring night light back.
+exit 0
