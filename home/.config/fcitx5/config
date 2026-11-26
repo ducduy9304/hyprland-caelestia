@@ -4,5 +4,5 @@
 [Behavior]
 # Hide fcitx5 popup on IM switch; the Hyprland-bound script shows a notification instead
 ShowInputMethodInformation=False
-# One EN/VI state for every window; the default keeps a separate state per window, so changing focus flips the mode
-ShareInputState=All
+# One EN/VI state per app: Electron apps recreate their input context while typing, and the per-window default restarts each new one in English
+ShareInputState=Program
