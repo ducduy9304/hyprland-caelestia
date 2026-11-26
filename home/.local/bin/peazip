@@ -1,0 +1,4 @@
+#!/bin/sh
+# Force dark theme: PeaZip Qt6 does not pick it up from QT_QPA_PLATFORMTHEME=qtengine.
+export QT_QPA_PLATFORMTHEME=gtk3 GTK_THEME=Adwaita:dark
+exec /usr/bin/peazip "$@"

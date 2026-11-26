@@ -181,6 +181,12 @@ sudo apt install -y foot thunar fuzzel cliphist gammastep trash-cli fonts-jetbra
 
 The configs also call three apps that come from their vendors' own apt repos, not Ubuntu's: `brave-browser` (brave.com/linux), `code` (VS Code, packages.microsoft.com) and `netbird-ui` (netbird.io). Install the ones the person uses and adapt the rest (see "Adapt these values").
 
+PeaZip (archiver with a right-click menu in Nautilus) is not in the Ubuntu archive either. Download the Qt6 `.deb` from [the PeaZip releases](https://github.com/peazip/PeaZip/releases) (`peazip_<version>.LINUX.Qt6-1_amd64.deb`; 11.4.0 on the reference machine) and install it with `python3-nautilus`, which loads the menu extension:
+
+```bash
+sudo apt install ./peazip_*.LINUX.Qt6-1_amd64.deb python3-nautilus
+```
+
 Ubuntu 24.04: drop `swappy` and `ptyxis` from that line. Install swappy with `nix profile add nixpkgs#swappy` after Nix is in, and keep `gnome-terminal` (or install Ptyxis from Flathub as `app.devsuite.Ptyxis`), then change `terminal` in `hypr-vars.lua` and `general.apps.terminal` in `shell.json` to match.
 
 Fedora (names researched, not tested):
@@ -319,6 +325,7 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | Starts polkit agent, fcitx5, NetBird tray at login | `hypr-user.lua` |
 | Monitor resolution, refresh rate and position with wdisplays (shows up as "wdisplays" in the launcher). It only changes the layout until logout; to keep one, write `hl.monitor({ output = "desc:...", mode = "1920x1080@165", position = "0x0", scale = 1 })` lines into `~/.config/hypr/monitors.lua` (values from `hyprctl monitors`), which `hypr-user.lua` loads | `hypr-user.lua`, `share/applications/network.cycles.wdisplays.desktop` |
 | Zotero opens from the launcher. Its own `zotero.desktop` finds the install folder through `%k`, which Quickshell leaves empty, so this copy calls `/opt/zotero/zotero` directly. Change the path if Zotero lives somewhere else | `share/applications/zotero.desktop` |
+| PeaZip submenu in Nautilus' right-click menu (add to archive, extract, extract here, extract to a new folder, test), in both sessions; restart Nautilus (`nautilus -q`) to load it. PeaZip opens dark through a wrapper and is listed as an archive opener | `share/nautilus-python/extensions/peazip_menu.py`, `share/applications/peazip.desktop`, `bin/peazip` |
 | Default apps, cursor, disabled default binds | `hypr-vars.lua` |
 | Notification click runs its action, launcher size, weather, no session gif, terminal | `shell.json` |
 | Thinner bar | `shell-tokens.json` |
