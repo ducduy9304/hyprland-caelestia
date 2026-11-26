@@ -111,7 +111,7 @@ Look for `Snapshot saved successfully`. A trailing `status: No such file or dire
 Turn off GDM autologin. With autologin on, GDM never shows the session picker (the gear icon), so the person has no way to choose GNOME if Hyprland fails.
 
 ```bash
-sudo sed -i 's/^AutomaticLoginEnable=true/AutomaticLoginEnable=false/' /etc/gdm3/custom.conf   # /etc/gdm/custom.conf on Fedora and Arch
+sudo sed -i 's/^AutomaticLoginEnable=.*/AutomaticLoginEnable=false/' /etc/gdm3/custom.conf   # /etc/gdm/custom.conf on Fedora and Arch
 ```
 
 Tell the person the escape hatches before their first Hyprland login:
