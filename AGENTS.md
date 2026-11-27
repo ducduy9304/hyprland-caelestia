@@ -352,7 +352,6 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | `services.weatherLocation` (`"10.7769,106.7009"`, Ho Chi Minh City) | `shell.json` | The person's city as `"lat,lon"`, or delete the key to use IP location |
 | `lat`, `lon` in `[manual]` | `gammastep/config.ini` | The person's city, same as `weatherLocation`. Gammastep (night light) needs it to know sunset and sunrise. `temp-night=6500` keeps night light off |
 | `kbBrowser = {}` | `hypr-vars.lua` | Turns off `Super + W` for the browser because the wallpaper script uses it. Remove both if the person prefers the browser key |
-| `hl.window_rule` for "AITS ROBOT - label inspection" | `hypr-user.lua` | Personal app pinned to the MSI monitor. Delete it on other machines |
 | `monitors/` per-screen overrides | not copied | Create `~/.config/caelestia/monitors/<name>/shell.json` only if needed (`hyprctl monitors -j \| jq -r '.[].name'`) |
 
 ## Phase 7: Vietnamese input with fcitx5
