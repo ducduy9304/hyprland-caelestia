@@ -55,7 +55,7 @@ Every key and gesture on this setup, checked against `hyprctl binds` on the refe
 | `Ctrl + Super + \` | Center a floating window | |
 | `Ctrl + Super + Alt + \` | Resize to 55 × 70 % of the screen and center | |
 | `Super + Alt + \` | Picture-in-picture (small, floating, pinned) | |
-| `Super + P` | Pin the window so it shows on every workspace | |
+| `Super + Shift + P` | Pin the window so it shows on every workspace | custom (Caelestia: `Super + P`) |
 
 New windows open maximized (custom rule). Press `Super + F` to drop back into the tiling layout.
 
@@ -111,6 +111,7 @@ Recordings go to `~/Videos/Recordings`.
 | `Super + Ctrl + Q` | Lock the screen (Mac-style key) | custom |
 | `Super + Shift + L` | Sleep | |
 | `Ctrl + Alt + Delete` | Session menu | |
+| `Super + P` | Display mode picker, like GNOME and Win + P: Extend, Duplicate, PC screen only, Second screen only. Arrows or `Super + P` again move, `Enter` applies, `Escape` closes | custom |
 | `Super + M` | Quit Hyprland to the login screen. Unsaved work is lost | custom |
 | `Ctrl + Super + Shift + Escape` | **Emergency exit**: quits Hyprland straight to the login screen. Works even when Caelestia is frozen. Unsaved work is lost | custom |
 | `Ctrl + Super + Alt + R` | Restart the Caelestia shell (fixes a frozen bar) | |

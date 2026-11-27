@@ -21,6 +21,9 @@ return {
     kbWindowFullscreen         = "SUPER + ALT + F",
     kbWindowBorderedFullscreen = "SUPER + F",
 
+    -- SUPER + P is the display mode menu (hypr-user.lua), so pinning a window moves to SUPER + SHIFT + P
+    kbPinWindow = "SUPER + SHIFT + P",
+
     -- SUPER + J / SUPER + K: previous / next workspace
     kbNextWs = { "SUPER + mouse_down", "CTRL + SUPER + Right", "SUPER + Page_Down", "SUPER + K" },
     kbPrevWs = { "SUPER + mouse_up", "CTRL + SUPER + Left", "SUPER + Page_Up", "SUPER + J" },
