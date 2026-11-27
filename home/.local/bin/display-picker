@@ -1,6 +1,10 @@
 #!/usr/bin/python3
 # GNOME-style display mode picker for Super + P. Prints the chosen mode and exits; bin/display-mode applies it.
-# Running it again while it is open moves the selection to the next tile, like pressing Super + P again in GNOME.
+# Left/Right move within a row, Up/Down switch between the mode tiles and the Main screen row, Enter confirms.
+# Running it again while it is open moves to the next mode tile, like pressing Super + P again in GNOME.
+import json
+import os
+import subprocess
 import sys
 
 import gi
@@ -10,6 +14,7 @@ from gi.repository import Gdk, Gio, Gtk
 
 # GNOME Shell's own icons for these four modes ship inside its resource bundle
 ICONS = "/usr/share/gnome-shell/gnome-shell-icons.gresource"
+MAIN_FILE = os.path.expanduser("~/.local/state/display-main")
 MODES = [
     ("Extend", "shell-display-extend-all-symbolic"),
     ("Duplicate", "shell-display-mirror-symbolic"),
@@ -21,8 +26,14 @@ window { background: transparent; }
 .panel { background: rgba(28, 28, 30, 0.96); border-radius: 28px; padding: 18px; }
 .tile { background: transparent; border-radius: 18px; padding: 18px 10px 14px; min-width: 128px; color: #ffffff; }
 .tile:hover { background: rgba(255, 255, 255, 0.07); }
-.tile.selected { background: rgba(255, 255, 255, 0.16); }
+.tile.cursor { background: rgba(255, 255, 255, 0.16); }
 .tile label { font-size: 11pt; margin-top: 12px; }
+.main-row { margin-top: 14px; }
+.main-row > label { color: rgba(255, 255, 255, 0.7); margin-right: 6px; }
+.screen { background: rgba(255, 255, 255, 0.07); color: #ffffff; border-radius: 12px; padding: 6px 14px; }
+.screen:hover { background: rgba(255, 255, 255, 0.12); }
+.screen.current { background: #3584e4; }
+.screen.cursor { box-shadow: inset 0 0 0 2px #ffffff; }
 """
 
 
@@ -30,13 +41,14 @@ class Picker(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="dev.local.DisplayPicker")
         self.win = None
-        self.tiles = []
-        self.sel = 0
+        self.rows = [[], []]  # [mode tiles, main screen buttons]; each item is (widget, choice)
+        self.row = 0
+        self.col = [0, 0]
         self.choice = ""
 
     def do_activate(self):
         if self.win:  # launched again while open: step to the next mode
-            self.select((self.sel + 1) % len(MODES))
+            self.move(0, (self.col[0] + 1) % len(MODES))
             return
         try:
             Gio.resources_register(Gio.Resource.load(ICONS))
@@ -48,42 +60,76 @@ class Picker(Gtk.Application):
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         self.win = Gtk.ApplicationWindow(application=self, title="Display mode", decorated=False, resizable=False)
-        box = Gtk.Box(spacing=10, css_classes=["panel"])
-        for i, (label, icon) in enumerate(MODES):
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["panel"])
+        box = Gtk.Box(spacing=10)
+        panel.append(box)
+        for label, icon in MODES:
             tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["tile"])
             tile.append(Gtk.Image(icon_name=icon, pixel_size=72))
             tile.append(Gtk.Label(label=label))
-            click = Gtk.GestureClick()
-            click.connect("released", lambda *_, i=i: self.pick(i))
-            tile.add_controller(click)
+            self.add_item(0, tile, label)
             box.append(tile)
-            self.tiles.append(tile)
-        self.win.set_child(box)
+        panel.append(self.main_row())
+        self.win.set_child(panel)
 
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.on_key)
         self.win.add_controller(keys)
-        self.win.connect("notify::is-active", lambda w, _: w.is_active() or self.quit())  # click outside closes
-        self.select(0)
+        self.move(0, 0)
         self.win.present()
 
-    def select(self, i):
-        self.tiles[self.sel].remove_css_class("selected")
-        self.sel = i
-        self.tiles[i].add_css_class("selected")
+    def main_row(self):
+        # Main screen = workspace 1 (see hypr-user.lua). Screens that are switched off are listed too
+        out = subprocess.run(["hyprctl", "monitors", "all", "-j"], capture_output=True, text=True).stdout
+        mons = [m for m in json.loads(out or "[]") if m["name"] != "FALLBACK"]
+        mons.sort(key=lambda m: (m["x"], m["y"]))
+        try:
+            with open(MAIN_FILE) as f:
+                main = f.readline().strip()
+        except OSError:
+            main = ""
+        if main not in [m["description"] for m in mons] and mons:
+            main = mons[0]["description"]  # nothing saved: the leftmost screen, as in hypr-user.lua
+        row = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, css_classes=["main-row"])
+        row.append(Gtk.Label(label="Main screen"))
+        for m in mons:
+            name = "Built-in" if m["name"].startswith("eDP") else m.get("model") or m["name"]
+            item = Gtk.Label(label=name, css_classes=["screen"], tooltip_text=m["description"])
+            if m["description"] == main:
+                item.add_css_class("current")
+                self.col[1] = len(self.rows[1])
+            self.add_item(1, item, "main:" + m["description"])
+            row.append(item)
+        return row
 
-    def pick(self, i):
-        self.choice = MODES[i][0]
+    def add_item(self, row, widget, choice):
+        # plain widgets with a click gesture instead of buttons, so GTK's own focus never takes the arrow keys
+        click = Gtk.GestureClick()
+        click.connect("released", lambda *_: self.done(choice))
+        widget.add_controller(click)
+        self.rows[row].append((widget, choice))
+
+    def move(self, row, col):
+        self.rows[self.row][self.col[self.row]][0].remove_css_class("cursor")
+        self.row, self.col[row] = row, col
+        self.rows[row][col][0].add_css_class("cursor")
+
+    def done(self, choice):
+        self.choice = choice
         self.quit()
 
     def on_key(self, _ctrl, key, _code, _state):
-        n = len(MODES)
+        n = len(self.rows[self.row])
         if key in (Gdk.KEY_Right, Gdk.KEY_Tab):
-            self.select((self.sel + 1) % n)
+            self.move(self.row, (self.col[self.row] + 1) % n)
         elif key in (Gdk.KEY_Left, Gdk.KEY_ISO_Left_Tab):
-            self.select((self.sel - 1) % n)
+            self.move(self.row, (self.col[self.row] - 1) % n)
+        elif key in (Gdk.KEY_Up, Gdk.KEY_Down):
+            other = 1 - self.row
+            if self.rows[other]:
+                self.move(other, self.col[other])
         elif key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
-            self.pick(self.sel)
+            self.done(self.rows[self.row][self.col[self.row]][1])
         elif key == Gdk.KEY_Escape:
             self.quit()
         else:

@@ -111,11 +111,11 @@ Recordings go to `~/Videos/Recordings`.
 | `Super + Ctrl + Q` | Lock the screen (Mac-style key) | custom |
 | `Super + Shift + L` | Sleep | |
 | `Ctrl + Alt + Delete` | Session menu | |
-| `Super + P` | Display mode picker, like GNOME and Win + P: Extend, Duplicate, PC screen only, Second screen only. Arrows or `Super + P` again move, `Enter` applies, `Escape` closes | custom |
+| `Super + P` | Display mode picker, like GNOME and Win + P: Extend, Duplicate, PC screen only, Second screen only ("PC screen" is always the laptop panel, or the leftmost screen on a desktop). The "Main screen" row below chooses which screen gets workspace 1. `←` `→` move within a row, `↑` `↓` switch rows, `Super + P` again moves to the next mode, `Enter` applies, `Escape` closes | custom |
 | `Super + M` | Quit Hyprland to the login screen. Unsaved work is lost | custom |
 | `Ctrl + Super + Shift + Escape` | **Emergency exit**: quits Hyprland straight to the login screen. Works even when Caelestia is frozen. Unsaved work is lost | custom |
-| `Ctrl + Super + Alt + R` | Restart the Caelestia shell (fixes a frozen bar) | |
-| `Ctrl + Super + Shift + R` | Kill the Caelestia shell | |
+| `Ctrl + Super + Alt + R` | Restart the Caelestia shell (fixes a frozen bar). Also stops a shell left over from an older build | custom (`bin/shell-restart`) |
+| `Ctrl + Super + Shift + R` | Kill the Caelestia shell | custom (`bin/shell-restart kill`) |
 | `Super + Alt + L` | Restart the shell and lock (if the lock screen crashed) | |
 
 ## Clipboard, emoji, typing
