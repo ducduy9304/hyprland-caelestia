@@ -300,6 +300,3 @@ local function save_layout()
 end
 
 hl.on("monitor.layout_changed", save_layout)
-
--- label_defect inspection app (uv run app/label_check_app.py) always opens on the MSI screen
-hl.window_rule({ match = { title = "AITS ROBOT - label inspection" }, monitor = "desc:Microstep MSI MP242L" })
