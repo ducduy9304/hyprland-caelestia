@@ -183,6 +183,7 @@ After editing a Hyprland file, run `hyprctl reload`. A red bar at the top means 
 | `.local/bin/capture` | Screenshot and screen recording for `Super + Shift + S` and `Super + Shift + R` |
 | `.local/bin/notify-action` | Notification with a clickable action (Ubuntu's `notify-send` can't do it with Caelestia) |
 | `.local/bin/wallpaper-next` | Next wallpaper in name order |
+| `.local/bin/display-mode`, `display-picker` | `Super + P` picker with GNOME's four tiles (and its icons): extend, duplicate, laptop screen only or external screen only. Starts from the saved layout each time |
 | `.local/bin/fcitx5-switch` | `Super + Space`: English / Vietnamese with an EN/VI notification |
 | `system/etc/tmpfiles.d/nix-unix-chkpwd.conf` | Lets the Nix-built lock screen check passwords |
 | `system/etc/polkit-1/rules.d/50-gsr-kms-server.rules` | Screen recording starts without a password prompt (pinned to one recorder build) |

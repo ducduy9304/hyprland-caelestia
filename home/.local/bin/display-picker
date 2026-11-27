@@ -1,0 +1,98 @@
+#!/usr/bin/python3
+# GNOME-style display mode picker for Super + P. Prints the chosen mode and exits; bin/display-mode applies it.
+# Running it again while it is open moves the selection to the next tile, like pressing Super + P again in GNOME.
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gio, Gtk
+
+# GNOME Shell's own icons for these four modes ship inside its resource bundle
+ICONS = "/usr/share/gnome-shell/gnome-shell-icons.gresource"
+MODES = [
+    ("Extend", "shell-display-extend-all-symbolic"),
+    ("Duplicate", "shell-display-mirror-symbolic"),
+    ("PC screen only", "shell-display-built-in-only-symbolic"),
+    ("Second screen only", "shell-display-external-only-symbolic"),
+]
+CSS = b"""
+window { background: transparent; }
+.panel { background: rgba(28, 28, 30, 0.96); border-radius: 28px; padding: 18px; }
+.tile { background: transparent; border-radius: 18px; padding: 18px 10px 14px; min-width: 128px; color: #ffffff; }
+.tile:hover { background: rgba(255, 255, 255, 0.07); }
+.tile.selected { background: rgba(255, 255, 255, 0.16); }
+.tile label { font-size: 11pt; margin-top: 12px; }
+"""
+
+
+class Picker(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="dev.local.DisplayPicker")
+        self.win = None
+        self.tiles = []
+        self.sel = 0
+        self.choice = ""
+
+    def do_activate(self):
+        if self.win:  # launched again while open: step to the next mode
+            self.select((self.sel + 1) % len(MODES))
+            return
+        try:
+            Gio.resources_register(Gio.Resource.load(ICONS))
+            Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_resource_path("/org/gnome/shell/icons")
+        except Exception:
+            pass  # without GNOME Shell's icons the tiles still show their labels
+        css = Gtk.CssProvider()
+        css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        self.win = Gtk.ApplicationWindow(application=self, title="Display mode", decorated=False, resizable=False)
+        box = Gtk.Box(spacing=10, css_classes=["panel"])
+        for i, (label, icon) in enumerate(MODES):
+            tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["tile"])
+            tile.append(Gtk.Image(icon_name=icon, pixel_size=72))
+            tile.append(Gtk.Label(label=label))
+            click = Gtk.GestureClick()
+            click.connect("released", lambda *_, i=i: self.pick(i))
+            tile.add_controller(click)
+            box.append(tile)
+            self.tiles.append(tile)
+        self.win.set_child(box)
+
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.on_key)
+        self.win.add_controller(keys)
+        self.win.connect("notify::is-active", lambda w, _: w.is_active() or self.quit())  # click outside closes
+        self.select(0)
+        self.win.present()
+
+    def select(self, i):
+        self.tiles[self.sel].remove_css_class("selected")
+        self.sel = i
+        self.tiles[i].add_css_class("selected")
+
+    def pick(self, i):
+        self.choice = MODES[i][0]
+        self.quit()
+
+    def on_key(self, _ctrl, key, _code, _state):
+        n = len(MODES)
+        if key in (Gdk.KEY_Right, Gdk.KEY_Tab):
+            self.select((self.sel + 1) % n)
+        elif key in (Gdk.KEY_Left, Gdk.KEY_ISO_Left_Tab):
+            self.select((self.sel - 1) % n)
+        elif key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+            self.pick(self.sel)
+        elif key == Gdk.KEY_Escape:
+            self.quit()
+        else:
+            return False
+        return True
+
+
+app = Picker()
+app.run([])
+if app.choice:
+    print(app.choice)
+sys.exit(0)

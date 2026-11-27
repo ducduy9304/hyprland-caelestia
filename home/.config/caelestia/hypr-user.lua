@@ -92,6 +92,10 @@ hl.bind("SUPER + Space", hl.dsp.exec_cmd(home .. "/.local/bin/fcitx5-switch"))
 -- Inside it: Enter pastes, Shift + Delete removes an entry, Escape closes.
 hl.bind("SUPER + V", hl.dsp.global("caelestia:clipboard"))
 
+-- SUPER + P: Extend / Duplicate / PC screen only / Second screen only, like Win + P (bin/display-mode)
+hl.bind("SUPER + P", hl.dsp.exec_cmd(home .. "/.local/bin/display-mode"))
+hl.window_rule({ match = { class = "dev.local.DisplayPicker" }, float = true, center = true, pin = true, border_size = 0, rounding = 28 })
+
 -- SUPER + M quits to the login screen (Caelestia's music workspace key is turned off in hypr-vars.lua)
 hl.bind("SUPER + M", hl.dsp.exit())
 

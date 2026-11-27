@@ -1,0 +1,34 @@
+#!/bin/sh
+# Super + P: choose how the screens are used, like Win + P on Windows
+mons=$(hyprctl monitors all -j)
+int=$(printf '%s' "$mons" | jq -r '[.[] | select(.name | test("^eDP"))][0].description // empty')
+exts=$(printf '%s' "$mons" | jq -r '.[] | select(.name | test("^eDP") | not) | .description')
+if [ -z "$int" ] || [ -z "$exts" ]; then
+    notify-send -a Display "Display" "Only one screen is connected"
+    exit 0
+fi
+
+# A second Super + P while the picker is open only moves its selection, and this copy gets no choice
+choice=$("$(dirname "$0")/display-picker")
+[ -n "$choice" ] || exit 0
+
+# Start from the saved layout (monitors.lua and the HDMI rule), then apply the choice on top
+hyprctl reload >/dev/null
+lua=""
+case $choice in
+Duplicate | "PC screen only")
+    # descriptions can hold spaces, so split on newlines only
+    IFS='
+'
+    for e in $exts; do
+        if [ "$choice" = Duplicate ]; then
+            lua="$lua hl.monitor({ output = \"desc:$e\", mode = \"preferred\", position = \"auto\", scale = 1, mirror = \"desc:$int\" })"
+        else
+            lua="$lua hl.monitor({ output = \"desc:$e\", disabled = true })"
+        fi
+    done
+    ;;
+"Second screen only") lua="hl.monitor({ output = \"desc:$int\", disabled = true })" ;;
+esac
+[ -n "$lua" ] && hyprctl eval "$lua" >/dev/null
+exit 0

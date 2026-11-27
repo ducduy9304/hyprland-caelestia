@@ -321,6 +321,7 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | Clipboard history is cleared once per boot, like Windows. It runs when the user manager starts, which is once per boot only with lingering on (`loginctl enable-linger`); without it, every login clears it | `systemd/user/cliphist-wipe.service` |
 | `Super + J` / `Super + K` switch to the previous / next workspace | `hypr-vars.lua` |
 | `Alt + Tab` opens a window switcher with previews, most recently used first; `Tab` moves the selection, releasing `Alt` switches, `Escape` cancels | `caelestia/nix/switcher.patch`, `hypr-user.lua`, `hypr-vars.lua` |
+| `Super + P` display mode menu like Win + P (Extend, Duplicate, PC screen only, Second screen only). It reloads the config first, so Extend is the saved layout. Pinning a window moves to `Super + Shift + P` | `hypr-user.lua`, `hypr-vars.lua`, `bin/display-mode`, `bin/display-picker` (GTK4 window with GNOME Shell's display icons, needs `python3-gi`) |
 | Next wallpaper on `Super + W` | `hypr-user.lua`, `bin/wallpaper-next` |
 | Starts polkit agent, fcitx5, NetBird tray at login | `hypr-user.lua` |
 | Monitor resolution, refresh rate and position with wdisplays (shows up as "wdisplays" in the launcher). It only changes the layout until logout; to keep one, write `hl.monitor({ output = "desc:...", mode = "1920x1080@165", position = "0x0", scale = 1 })` lines into `~/.config/hypr/monitors.lua` (values from `hyprctl monitors`), which `hypr-user.lua` loads | `hypr-user.lua`, `share/applications/network.cycles.wdisplays.desktop` |
