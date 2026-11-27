@@ -1,0 +1,18 @@
+#!/bin/sh
+# Restart the Caelestia shell, only stop it with "shell-restart kill", or start it only if it is not running
+# with "shell-restart ensure".
+# `caelestia shell -k/-r` only sees shells started from the current Nix store path, so one left over from
+# before a `nix profile upgrade` kept running next to the new one (double RAM, bar space reserved twice).
+pattern='quickshell.*/caelestia-shell'
+if [ "$1" = ensure ]; then
+    pgrep -f "$pattern" >/dev/null && exit 0
+    exec "$HOME/.local/bin/caelestia" shell -d
+fi
+pkill -f "$pattern"
+i=0
+while pgrep -f "$pattern" >/dev/null && [ $i -lt 50 ]; do
+    sleep 0.1
+    i=$((i + 1))
+done
+pkill -9 -f "$pattern" # still there after 5 s: stuck
+[ "$1" = kill ] || exec "$HOME/.local/bin/caelestia" shell -d

@@ -1,9 +1,10 @@
 #!/bin/sh
-# Super + P: choose how the screens are used, like Win + P on Windows
-mons=$(hyprctl monitors all -j)
-int=$(printf '%s' "$mons" | jq -r '[.[] | select(.name | test("^eDP"))][0].description // empty')
-exts=$(printf '%s' "$mons" | jq -r '.[] | select(.name | test("^eDP") | not) | .description')
-if [ -z "$int" ] || [ -z "$exts" ]; then
+# Super + P: choose how the screens are used, like Win + P on Windows.
+# hypr-user.lua saves the live layout (whatever wdisplays set) while every screen is on, and restore_screen()
+# puts a screen back exactly there. No config reload, so wdisplays positions survive.
+state="$HOME/.local/state"
+
+if [ "$(hyprctl monitors all -j | jq length)" -lt 2 ]; then
     notify-send -a Display "Display" "Only one screen is connected"
     exit 0
 fi
@@ -11,24 +12,35 @@ fi
 # A second Super + P while the picker is open only moves its selection, and this copy gets no choice
 choice=$("$(dirname "$0")/display-picker")
 [ -n "$choice" ] || exit 0
+mkdir -p "$state"
 
-# Start from the saved layout (monitors.lua and the HDMI rule), then apply the choice on top
-hyprctl reload >/dev/null
-lua=""
-case $choice in
-Duplicate | "PC screen only")
-    # descriptions can hold spaces, so split on newlines only
-    IFS='
-'
-    for e in $exts; do
-        if [ "$choice" = Duplicate ]; then
-            lua="$lua hl.monitor({ output = \"desc:$e\", mode = \"preferred\", position = \"auto\", scale = 1, mirror = \"desc:$int\" })"
-        else
-            lua="$lua hl.monitor({ output = \"desc:$e\", disabled = true })"
-        fi
-    done
+# "main:<description>" from the Main screen row: save it and renumber workspaces from that screen (hypr-user.lua)
+case $choice in main:*)
+    printf '%s\n' "${choice#main:}" >"$state/display-main"
+    hyprctl eval 'order_workspaces()' >/dev/null
+    exit 0
     ;;
-"Second screen only") lua="hl.monitor({ output = \"desc:$int\", disabled = true })" ;;
 esac
-[ -n "$lua" ] && hyprctl eval "$lua" >/dev/null
+
+mons=$(hyprctl monitors all -j | jq 'map(select(.name != "FALLBACK"))') # FALLBACK: Hyprland's stand-in when every screen is off
+
+# "PC screen": always the laptop panel, or on a desktop the leftmost screen. The main screen does not change it
+pc=$(printf '%s' "$mons" | jq -r '(map(select(.name | test("^eDP")))[0] // sort_by(.x, .y)[0]).description')
+pcName=$(printf '%s' "$mons" | jq -r --arg pc "$pc" 'map(select(.description == $pc))[0].name')
+
+# One hl.monitor() per screen: back to its saved place, mirrored or off, depending on the choice.
+# Rules use the connector name, as a "desc:" rule did not bring a disabled screen back. Hyprland merges rules
+# for the same output, so "disabled" and "mirror" are always written out or an old value sticks
+lua=$(printf '%s' "$mons" | jq -r --arg choice "$choice" --arg pc "$pc" --arg pcName "$pcName" '
+    .[] | .description as $d
+    | ($d == $pc) as $isPc
+    | (.name | tojson) as $out
+    | if ($choice == "PC screen only" and ($isPc | not)) or ($choice == "Second screen only" and $isPc) then
+        "hl.monitor({ output = \($out), disabled = true })"
+      elif $choice == "Duplicate" and ($isPc | not) then
+        "hl.monitor({ output = \($out), mode = \"preferred\", position = \"auto\", scale = 1, mirror = \($pcName | tojson), disabled = false })"
+      else
+        "restore_screen(\($out), \($d | tojson))"
+      end')
+hyprctl eval "$lua" >/dev/null
 exit 0

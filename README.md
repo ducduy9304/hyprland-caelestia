@@ -111,7 +111,7 @@ If something goes wrong:
 - Take a snapshot before a big `apt upgrade`: `sudo timeshift --create --comments "before upgrade"`.
 - Use `apt upgrade`, not `full-upgrade`, and look at the list. The packages that matter here are `hyprland`, `nvidia-*`, `linux-image-*` and `mesa`.
 - Reboot after a kernel or NVIDIA update. If the NVIDIA driver version changed, run `install-nixgl-nvidia` before booting in dGPU mode.
-- The shell updates separately: bump the commit in `home/.config/caelestia/nix/flake.nix`, then `nix flake update --flake path:<repo>/home/.config/caelestia/nix` and `nix profile upgrade nix`.
+- The shell updates separately: bump the commit in `home/.config/caelestia/nix/flake.nix`, then `nix flake update --flake path:<repo>/home/.config/caelestia/nix` and `nix profile upgrade nix`, then `shell-restart` to swap the running shell for the new one.
 
 ## Using Caelestia
 
@@ -173,7 +173,7 @@ After editing a Hyprland file, run `hyprctl reload`. A red bar at the top means 
 | `.config/hyprland-xdg-terminals.list` | Nautilus "Open in Terminal" opens a new Ptyxis window in Hyprland instead of a tab in an existing one |
 | `.config/environment.d/90-fcitx5.conf` | Input method variables for every session |
 | `.config/autostart/org.fcitx.Fcitx5.desktop` | Starts fcitx5 in the GNOME session |
-| `.local/share/applications/network.cycles.wdisplays.desktop` | Names the monitor settings app "wdisplays" so the launcher finds it |
+| `.local/share/applications/network.cycles.wdisplays.desktop` | Names the monitor settings app "wdisplays" so the launcher finds it. What you set there is saved by `hypr-user.lua` and comes back at the next login |
 | `.local/share/applications/zotero.desktop` | Starts Zotero from `/opt/zotero` with a plain path, because the Caelestia launcher cannot run the `%k` trick in Zotero's own desktop file |
 | `.local/share/applications/peazip.desktop` | PeaZip in the launcher and as the archive opener, through the dark-mode wrapper |
 | `.local/share/nautilus-python/extensions/peazip_menu.py` | PeaZip submenu in Nautilus' right-click menu: add to archive, extract, extract here, test |
@@ -182,8 +182,9 @@ After editing a Hyprland file, run `hyprctl reload`. A red bar at the top means 
 | `.local/bin/install-nixgl-nvidia` | Builds nixGLNvidia for the running driver. Run after each NVIDIA driver update |
 | `.local/bin/capture` | Screenshot and screen recording for `Super + Shift + S` and `Super + Shift + R` |
 | `.local/bin/notify-action` | Notification with a clickable action (Ubuntu's `notify-send` can't do it with Caelestia) |
+| `.local/bin/shell-restart` | Restarts the shell (`Ctrl + Super + Alt + R`), and stops any copy left from an older build. Run it after a shell update |
 | `.local/bin/wallpaper-next` | Next wallpaper in name order |
-| `.local/bin/display-mode`, `display-picker` | `Super + P` picker with GNOME's four tiles (and its icons): extend, duplicate, laptop screen only or external screen only. Starts from the saved layout each time |
+| `.local/bin/display-mode`, `display-picker` | `Super + P` picker with GNOME's four tiles (and its icons): extend, duplicate, laptop screen only or external screen only. Extend puts the screens back where wdisplays last placed them. A "Main screen" row picks the screen that gets workspace 1 |
 | `.local/bin/fcitx5-switch` | `Super + Space`: English / Vietnamese with an EN/VI notification |
 | `system/etc/tmpfiles.d/nix-unix-chkpwd.conf` | Lets the Nix-built lock screen check passwords |
 | `system/etc/polkit-1/rules.d/50-gsr-kms-server.rules` | Screen recording starts without a password prompt (pinned to one recorder build) |
