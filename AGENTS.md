@@ -187,6 +187,8 @@ PeaZip (archiver with a right-click menu in Nautilus) is not in the Ubuntu archi
 sudo apt install ./peazip_*.LINUX.Qt6-1_amd64.deb python3-nautilus
 ```
 
+Ubuntu 24.04: the Qt6 build also needs `libqt6printsupport6t64`, which the `.deb` does not pull in (`ldd /usr/lib/peazip/peazip | grep 'not found'` shows `libQt6PrintSupport.so.6`). Add it to the same line.
+
 Ubuntu 24.04: drop `swappy` and `ptyxis` from that line. Install swappy with `nix profile add nixpkgs#swappy` after Nix is in, and keep `gnome-terminal` (or install Ptyxis from Flathub as `app.devsuite.Ptyxis`), then change `terminal` in `hypr-vars.lua` and `general.apps.terminal` in `shell.json` to match.
 
 Fedora (names researched, not tested):
