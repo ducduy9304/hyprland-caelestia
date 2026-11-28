@@ -6,8 +6,14 @@
 
   outputs = {cli, ...}: let
     system = "x86_64-linux";
-    shell = cli.inputs.caelestia-shell.packages.${system}.default.overrideAttrs (old: {
-      patches = (old.patches or []) ++ [./workspace-attention.patch ./bar-clock.patch ./bar-app-name.patch ./notif-icon.patch ./hover-click.patch ./bt-pairing.patch ./switcher.patch ./clipboard.patch ./bar-app-icons.patch];
+    pkgs = cli.inputs.nixpkgs.legacyPackages.${system};
+
+    # The shell calls nmcli from its PATH. A newer nmcli from Nix sends properties the distro's
+    # older NetworkManager daemon rejects (connecting from the panel fails), so use the distro's nmcli.
+    systemNmcli = pkgs.writeShellScriptBin "nmcli" ''exec /usr/bin/nmcli "$@"'';
+
+    shell = (cli.inputs.caelestia-shell.packages.${system}.default.override {networkmanager = systemNmcli;}).overrideAttrs (old: {
+      patches = (old.patches or []) ++ [./workspace-attention.patch ./bar-clock.patch ./bar-app-name.patch ./notif-icon.patch ./hover-click.patch ./bt-pairing.patch ./switcher.patch ./clipboard.patch ./bar-app-icons.patch ./network-settings.patch];
     });
   in {
     packages.${system}.default = cli.packages.${system}.with-shell.override {caelestia-shell = shell;};
