@@ -237,6 +237,8 @@ hl.on("hyprland.start", function()
     -- GNOME turns Bluetooth off with an rfkill block that systemd-rfkill restores at boot.
     -- The shell's toggle only sets Powered, which BlueZ refuses while blocked, so it flips straight back off
     hl.exec_cmd("rfkill unblock bluetooth")
+    -- Without a pairing agent BlueZ rejects pairings that need a confirmation (most keyboards)
+    hl.exec_cmd(home .. "/.local/bin/bt-agent")
     -- localsearch-3.service only starts with XDG_SESSION_CLASS=user in the user manager (GNOME imports it).
     -- Without it the Tracker D-Bus activation hangs for 120 s and Nautilus waits on it
     hl.exec_cmd("systemctl --user import-environment XDG_SESSION_CLASS")

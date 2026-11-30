@@ -185,6 +185,7 @@ After editing a Hyprland file, run `hyprctl reload`. A red bar at the top means 
 | `.local/bin/shell-restart` | Restarts the shell (`Ctrl + Super + Alt + R`), and stops any copy left from an older build. Run it after a shell update |
 | `.local/bin/wallpaper-next` | Next wallpaper in name order |
 | `.local/bin/display-mode`, `display-picker` | `Super + P` picker with GNOME's four tiles (and its icons): extend, duplicate, laptop screen only or external screen only. Extend puts the screens back where wdisplays last placed them. A "Main screen" row picks the screen that gets workspace 1 |
+| `.local/bin/bt-agent` | Bluetooth pairing agent, so keyboards can pair from the shell's Bluetooth panel |
 | `.local/bin/fcitx5-switch` | `Super + Space`: English / Vietnamese with an EN/VI notification |
 | `system/etc/tmpfiles.d/nix-unix-chkpwd.conf` | Lets the Nix-built lock screen check passwords |
 | `system/etc/polkit-1/rules.d/50-gsr-kms-server.rules` | Screen recording starts without a password prompt (pinned to one recorder build) |
