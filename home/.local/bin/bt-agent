@@ -1,0 +1,77 @@
+#!/usr/bin/python3
+# Bluetooth pairing agent for Hyprland. GNOME runs one, Hyprland does not, and without an agent BlueZ
+# refuses every pairing that needs a confirmation ("No agent available"), so "Pair new device" in the
+# shell fails for most keyboards. Yes/no confirmations are accepted on their own (the adapter is only
+# pairable while the shell's pairing page is open); a passkey to type on a keyboard is shown as a notification.
+import subprocess
+
+from gi.repository import Gio, GLib
+
+AGENT_PATH = "/org/caelestia/btagent"
+CAPABILITY = "DisplayYesNo"
+
+AGENT_XML = """
+<node>
+  <interface name="org.bluez.Agent1">
+    <method name="Release"/>
+    <method name="RequestPinCode"><arg type="o" direction="in"/><arg type="s" direction="out"/></method>
+    <method name="DisplayPinCode"><arg type="o" direction="in"/><arg type="s" direction="in"/></method>
+    <method name="RequestPasskey"><arg type="o" direction="in"/><arg type="u" direction="out"/></method>
+    <method name="DisplayPasskey"><arg type="o" direction="in"/><arg type="u" direction="in"/><arg type="q" direction="in"/></method>
+    <method name="RequestConfirmation"><arg type="o" direction="in"/><arg type="u" direction="in"/></method>
+    <method name="RequestAuthorization"><arg type="o" direction="in"/></method>
+    <method name="AuthorizeService"><arg type="o" direction="in"/><arg type="s" direction="in"/></method>
+    <method name="Cancel"/>
+  </interface>
+</node>
+"""
+
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+
+
+def device_name(path):
+    try:
+        reply = bus.call_sync("org.bluez", path, "org.freedesktop.DBus.Properties", "Get",
+                              GLib.Variant("(ss)", ("org.bluez.Device1", "Alias")),
+                              GLib.VariantType("(v)"), Gio.DBusCallFlags.NONE, -1, None)
+        return reply.unpack()[0]
+    except GLib.Error:
+        return "Bluetooth device"
+
+
+def notify(title, body):
+    subprocess.run(["notify-send", "-a", "Bluetooth", "-i", "bluetooth", title, body], check=False)
+
+
+def on_method_call(connection, sender, path, interface, method, params, invocation):
+    args = params.unpack()
+
+    if method == "DisplayPasskey":
+        device, passkey, entered = args
+        # BlueZ calls this again after every key typed on the device; only notify once
+        if entered == 0:
+            notify(f"Pair {device_name(device)}", f"Type {passkey:06d} on the keyboard, then press Enter")
+        invocation.return_value(None)
+    elif method == "DisplayPinCode":
+        device, pincode = args
+        notify(f"Pair {device_name(device)}", f"Type {pincode} on the keyboard, then press Enter")
+        invocation.return_value(None)
+    elif method in ("RequestPinCode", "RequestPasskey"):
+        # Typing a code shown by the other device needs a dialog; use bluetoothctl for those devices
+        notify(f"Could not pair {device_name(args[0])}", "This device needs a code typed here. Pair it with bluetoothctl.")
+        invocation.return_dbus_error("org.bluez.Error.Rejected", "No input available")
+    else:
+        # RequestConfirmation, RequestAuthorization, AuthorizeService, Release, Cancel
+        invocation.return_value(None)
+
+
+node = Gio.DBusNodeInfo.new_for_xml(AGENT_XML)
+bus.register_object(AGENT_PATH, node.interfaces[0], on_method_call, None, None)
+
+manager = Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.NONE, None, "org.bluez", "/org/bluez",
+                                 "org.bluez.AgentManager1", None)
+# shortcut: registers once at start; if bluetoothd restarts, the agent is gone until the next login
+manager.RegisterAgent("(os)", AGENT_PATH, CAPABILITY)
+manager.RequestDefaultAgent("(o)", AGENT_PATH)
+
+GLib.MainLoop().run()
