@@ -37,7 +37,26 @@ diff -ruN a/modules/bar/components/workspaces/Workspace.qml b/modules/bar/compon
  
      required property int displayType
      required property bool showWindows
-@@ -232,18 +234,26 @@
+@@ -194,7 +196,9 @@
+             id: indicator
+ 
+             Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
+-            Layout.preferredHeight: Tokens.sizes.bar.innerWidth - Tokens.padding.small
++            // A workspace with windows shows only their icons; the shape is left for empty workspaces
++            Layout.preferredHeight: root.hasWindows ? 0 : Tokens.sizes.bar.innerWidth - Tokens.padding.small
++            visible: !root.hasWindows
+             sourceComponent: {
+                 if (root.displayType === BarWorkspaceDisplay.Icons)
+                     return iconLoaderComponent;
+@@ -212,7 +216,6 @@
+             asynchronous: true
+ 
+             Layout.fillWidth: true
+-            Layout.topMargin: -Tokens.spacing.extraSmall / 2
+             Layout.preferredHeight: root.hasWindows && item ? (item as LazyListView).layoutHeight : 0
+ 
+             visible: active
+@@ -232,18 +235,38 @@
                      }
                  }
  
@@ -48,24 +67,36 @@ diff -ruN a/modules/bar/components/workspaces/Workspace.qml b/modules/bar/compon
  
                      required property var modelData
                      required property int index // Needed, LazyListView will fail to set it if it doesn't exist
++                    // GNOME Terminal's window class matches no desktop entry, so its icon would not be found
++                    readonly property string appClass: {
++                        const cls = modelData.lastIpcObject.class ?? "";
++                        return cls === "gnome-terminal-server" ? "org.gnome.Terminal" : cls;
++                    }
++
++                    implicitWidth: Tokens.sizes.bar.innerWidth
++                    implicitHeight: icon.implicitSize + Tokens.padding.extraSmall
  
 -                    grade: 0
 -                    horizontalAlignment: Text.AlignHCenter
 -                    text: Icons.getAppCategoryIcon(modelData.lastIpcObject.class, "terminal")
 -                    color: root.onOtherMonitor ? root.offMonitorColour : Colours.palette.m3onSurfaceVariant
-+                    implicitWidth: Tokens.sizes.bar.innerWidth
-+                    implicitHeight: icon.implicitSize + Tokens.padding.extraSmall
++                    opacity: {
++                        if (LazyListView.adding || LazyListView.removing)
++                            return 0;
++                        // The shape that flashes for attention is hidden here, so the icons blink instead
++                        if (root.needsAttention && root.attentionBlink)
++                            return 0.25;
++                        return root.onOtherMonitor ? 0.5 : 1;
++                    }
  
 -                    opacity: LazyListView.adding || LazyListView.removing ? 0 : 1
-+                    opacity: LazyListView.adding || LazyListView.removing ? 0 : root.onOtherMonitor ? 0.5 : 1
-+
 +                    IconImage {
 +                        id: icon
 +
 +                        anchors.centerIn: parent
 +                        asynchronous: true
 +                        implicitSize: Tokens.sizes.bar.innerWidth - Tokens.padding.small * 2
-+                        source: Icons.getAppIcon(win.modelData.lastIpcObject.class ?? "", "application-x-executable")
++                        source: Icons.getAppIcon(win.appClass, "application-x-executable")
 +                    }
  
                      Behavior on opacity {
