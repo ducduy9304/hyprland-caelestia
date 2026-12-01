@@ -95,7 +95,7 @@ diff -ruN a/modules/bar/components/workspaces/Workspace.qml b/modules/bar/compon
 +
 +                        anchors.centerIn: parent
 +                        asynchronous: true
-+                        implicitSize: Tokens.sizes.bar.innerWidth - Tokens.padding.extraSmall * 2
++                        implicitSize: 20
 +                        source: Icons.getAppIcon(win.appClass, "application-x-executable")
 +                    }
  
