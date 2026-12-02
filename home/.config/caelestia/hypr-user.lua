@@ -272,6 +272,19 @@ local function save_layout()
             mons[#mons + 1] = m
         end
     end
+    -- Never save screens that overlap: Super + P "Extend" would put them back on top of each other
+    local function box(m)
+        local w, h = m.width / m.scale, m.height / m.scale
+        if m.transform % 2 == 1 then w, h = h, w end -- 90/270 degree rotations swap width and height
+        return m.x, m.y, m.x + w, m.y + h
+    end
+    for i = 1, #mons do
+        local ax1, ay1, ax2, ay2 = box(mons[i])
+        for j = i + 1, #mons do
+            local bx1, by1, bx2, by2 = box(mons[j])
+            if ax1 < bx2 and bx1 < ax2 and ay1 < by2 and by1 < ay2 then return end
+        end
+    end
     local changed = false
     for _, m in ipairs(mons) do
         local s = { mode = string.format("%dx%d@%.3f", m.width, m.height, m.refresh_rate),
