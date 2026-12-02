@@ -37,6 +37,15 @@ diff -ruN a/modules/bar/components/workspaces/Workspace.qml b/modules/bar/compon
  
      required property int displayType
      required property bool showWindows
+@@ -64,7 +66,7 @@
+     }
+ 
+     anchors.horizontalCenter: parent?.horizontalCenter
+-    LazyListView.preferredHeight: LazyListView.removing ? 0 : layout.implicitHeight + (hasWindows ? Tokens.padding.extraSmall : 0)
++    LazyListView.preferredHeight: LazyListView.removing ? 0 : layout.implicitHeight + (hasWindows ? Tokens.padding.extraSmall / 2 : 0)
+     LazyListView.visibleHeight: LazyListView.preferredHeight
+ 
+     opacity: LazyListView.removing || LazyListView.adding ? 0 : 1
 @@ -194,7 +196,9 @@
              id: indicator
  
@@ -48,15 +57,17 @@ diff -ruN a/modules/bar/components/workspaces/Workspace.qml b/modules/bar/compon
              sourceComponent: {
                  if (root.displayType === BarWorkspaceDisplay.Icons)
                      return iconLoaderComponent;
-@@ -212,7 +216,6 @@
+@@ -212,7 +216,8 @@
              asynchronous: true
  
              Layout.fillWidth: true
 -            Layout.topMargin: -Tokens.spacing.extraSmall / 2
++            // Half the workspace's extra padding above the icons and half below, so they sit centred in the highlight
++            Layout.topMargin: root.hasWindows ? Tokens.padding.extraSmall / 2 : 0
              Layout.preferredHeight: root.hasWindows && item ? (item as LazyListView).layoutHeight : 0
  
              visible: active
-@@ -232,18 +235,38 @@
+@@ -232,18 +237,38 @@
                      }
                  }
  
