@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs a command without the Nix entries the shell's own environment carries.
+# The shell runs under nixGL and Nix's Qt wrapper, so LD_LIBRARY_PATH, QT_PLUGIN_PATH,
+# __EGL_VENDOR_LIBRARY_FILENAMES, PATH and others point into /nix/store. Apps started from the
+# launcher inherited them, and distro apps then loaded Nix's Mesa and Qt plugins. On Ubuntu 24.04
+# Nix's libraries need a newer glibc than the system's, so GTK apps lost OpenGL
+# ("No GL implementation is available" in wdisplays) and Qt apps could crash.
+# Every colon-separated entry under /nix/store is dropped; a variable left empty is unset.
+# ~/.nix-profile/bin is not under /nix/store, so it stays on PATH.
+
+for var in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*\/nix\/store\/.*/\1/p'); do
+    eval "val=\${$var}"
+    new=$(printf '%s' "$val" | tr ':' '\n' | grep -v '/nix/store/' | paste -sd: -)
+    if [ -n "$new" ]; then export "$var=$new"; else unset "$var"; fi
+done
+unset PYTHONNOUSERSITE
+
+exec "$@"

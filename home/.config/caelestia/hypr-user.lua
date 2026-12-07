@@ -27,7 +27,8 @@ local probe = io.popen([[for s in /sys/class/drm/card*-*/status; do
 done]])
 local vendors = probe and probe:read("*a") or ""
 if probe then probe:close() end
-if vendors:find("0x10de", 1, true) and not vendors:find("0x1002", 1, true) then
+-- Only when every connected screen is on NVIDIA: an Intel or AMD screen means the iGPU renders.
+if vendors:find("0x10de", 1, true) and not vendors:gsub("0x10de", ""):find("0x") then
     hl.env("LIBVA_DRIVER_NAME", "nvidia")
     hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 end
@@ -239,8 +240,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("systemctl --user import-environment XDG_SESSION_CLASS")
 end)
 
--- Any screen on HDMI runs at its highest refresh rate unless monitors.lua names it.
--- Overrides the fixed 1920x1080@99.65 HDMI-A-1 rule in ~/.config/hypr/hyprland.lua, which held a 144 Hz screen at 100 Hz
+-- Every screen runs at its highest refresh rate unless monitors.lua or the saved layout names it.
+-- The dots' default rule asks for "preferred", which is often 60 Hz even on a 120/144 Hz screen.
+-- HDMI-A-1 also overrides a fixed 1920x1080@99.65 rule that once held a 144 Hz screen at 100 Hz
+hl.monitor({ output = "", mode = "highrr", position = "auto", scale = 1 })
 hl.monitor({ output = "HDMI-A-1", mode = "highrr", position = "auto", scale = 1 })
 
 -- Hand-written monitor rules (~/.config/hypr/monitors.lua, hl.monitor lines), if any

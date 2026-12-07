@@ -1,0 +1,23 @@
+--- a/modules/launcher/services/Apps.qml	2026-12-07 16:54:46.451524067 +0700
++++ b/modules/launcher/services/Apps.qml	2026-12-07 16:54:46.462850302 +0700
+@@ -13,13 +13,18 @@
+         appDb.incrementFrequency(entry.id);
+         Hypr.watchLaunch([entry.startupClass, entry.id]);
+ 
++        // host-exec drops the shell's Nix environment (nixGL Mesa, Qt plugins) so distro apps load their own
++        const hostExec = `${Quickshell.env("HOME")}/.local/bin/host-exec`;
+         if (entry.runInTerminal)
+             Quickshell.execDetached({
+-                command: [...GlobalConfig.general.apps.terminal, `${Quickshell.shellDir}/assets/wrap_term_launch.sh`, ...entry.command],
++                command: [hostExec, ...GlobalConfig.general.apps.terminal, `${Quickshell.shellDir}/assets/wrap_term_launch.sh`, ...entry.command],
+                 workingDirectory: entry.workingDirectory
+             });
+         else
+-            entry.execute();
++            Quickshell.execDetached({
++                command: [hostExec, ...entry.command],
++                workingDirectory: entry.workingDirectory
++            });
+     }
+ 
+     function search(search: string): var {
