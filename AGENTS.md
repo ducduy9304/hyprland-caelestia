@@ -378,7 +378,7 @@ The repo files already set this up:
 |---|---|
 | `~/.config/fcitx5/profile` | Keyboard `us` + `bamboo`, Bamboo as default |
 | `~/.config/fcitx5/config` | `Super + Space` toggles, popup hidden |
-| `~/.config/fcitx5/conf/bamboo.conf` | Bamboo settings: Telex, spell check off, macros on, free marking. fcitx5 rewrites this file and `profile` when settings change, so after changing them in `fcitx5-configtool`, copy both back into the repo |
+| `~/.config/fcitx5/conf/bamboo.conf` | Bamboo settings: Telex, spell check off, macros on, free marking, modern tone placement (`hoà`, `thuý`, `khoẻ` instead of `hòa`, `thúy`, `khỏe`). fcitx5 rewrites this file and `profile` when settings change, so after changing them in `fcitx5-configtool`, copy both back into the repo |
 | `hypr-user.lua`, `bin/fcitx5-switch` | Hyprland takes `Super + Space` first and runs the script, which switches and shows an EN/VI notification |
 | `~/.config/environment.d/90-fcitx5.conf` | `XMODIFIERS`, `QT_IM_MODULE`, `SDL_IM_MODULE` = fcitx for every session |
 | `~/.config/autostart/org.fcitx.Fcitx5.desktop` | Starts fcitx5 in GNOME only (`OnlyShowIn=GNOME`). GNOME talks to it through fcitx5's IBus frontend |
