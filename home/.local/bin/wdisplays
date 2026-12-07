@@ -1,0 +1,11 @@
+#!/bin/sh
+# wdisplays 1.1.1 (Ubuntu 24.04) under Hyprland drew its contents about 25 px right and down inside
+# its window and cut off the right edge: GTK3's client-side shadow was counted in its window area.
+# Other GTK3 windows were fine. Give wdisplays alone a stylesheet without the shadow, through its own
+# XDG_CONFIG_HOME; dconf is linked in so the dark theme and other GNOME settings still apply.
+# wdisplays keeps no settings of its own, so nothing else is lost.
+cfg="${XDG_RUNTIME_DIR:-/tmp}/wdisplays-config"
+mkdir -p "$cfg/gtk-3.0"
+printf 'decoration, decoration:backdrop { box-shadow: none; margin: 0; }\n' > "$cfg/gtk-3.0/gtk.css"
+ln -sfn "${XDG_CONFIG_HOME:-$HOME/.config}/dconf" "$cfg/dconf"
+XDG_CONFIG_HOME="$cfg" exec /usr/bin/wdisplays "$@"
