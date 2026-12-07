@@ -1,0 +1,17 @@
+#!/bin/sh
+# Ubuntu 24.04's nvtop 3.0.2 aborts on Intel iGPUs ("We should not be processing a client id twice per
+# update" in extract_gpuinfo_intel.c) and cannot show Intel memory, power or temperature. Run the newer
+# nvtop from Nix instead (nix profile add nixpkgs#nvtopPackages.full).
+# A Nix program cannot find the driver's libnvidia-ml, so the NVIDIA card was missing. Expose only that
+# one library: putting all of /usr/lib/x86_64-linux-gnu on LD_LIBRARY_PATH would mix in distro libraries.
+# Falls back to the distro nvtop when the Nix one is not installed.
+nix_nvtop="$HOME/.nix-profile/bin/nvtop"
+[ -x "$nix_nvtop" ] || exec /usr/bin/nvtop "$@"
+
+nvml=$(ls /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 /usr/lib64/libnvidia-ml.so.1 /usr/lib/libnvidia-ml.so.1 2>/dev/null | head -1)
+if [ -n "$nvml" ]; then
+    dir="${XDG_RUNTIME_DIR:-/tmp}/nvtop-nvml"
+    mkdir -p "$dir" && ln -sf "$nvml" "$dir/libnvidia-ml.so.1"
+    export LD_LIBRARY_PATH="$dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+exec "$nix_nvtop" "$@"
