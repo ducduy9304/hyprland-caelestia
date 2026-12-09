@@ -79,7 +79,7 @@ class Picker(Gtk.Application):
         self.win.present()
 
     def main_row(self):
-        # Main screen = workspace 1 (see hypr-user.lua). Screens that are switched off are listed too
+        # Main screen = where the cursor starts at login (see hypr-user.lua); workspace 1 is always the leftmost. Screens that are switched off are listed too
         out = subprocess.run(["hyprctl", "monitors", "all", "-j"], capture_output=True, text=True).stdout
         mons = [m for m in json.loads(out or "[]") if m["name"] != "FALLBACK"]
         mons.sort(key=lambda m: (m["x"], m["y"]))

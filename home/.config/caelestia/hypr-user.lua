@@ -60,8 +60,9 @@ hl.config({ general = { resize_on_border = true, extend_border_grab_area = 15 } 
 -- New windows always split to the right/bottom instead of following the mouse
 hl.config({ dwindle = { force_split = 2 } })
 
--- Workspaces follow the monitor layout: the main screen gets workspace 1, the rest 2, 3... from left to right.
--- The main screen is picked in the SUPER + P popup and saved here as its description; without it, the leftmost wins
+-- Workspaces follow the monitor layout: 1, 2, 3... from left to right, so the leftmost screen always has workspace 1.
+-- The main screen (picked in the SUPER + P popup, saved here as its description; without it, the leftmost) only
+-- decides where the cursor starts at login
 local main_file = home .. "/.local/state/display-main"
 local function order_workspaces()
     local f = io.open(main_file)
@@ -69,11 +70,14 @@ local function order_workspaces()
     if f then f:close() end
     local mons = hl.get_monitors()
     table.sort(mons, function(a, b)
-        if (a.description == main) ~= (b.description == main) then return a.description == main end
         if a.x ~= b.x then return a.x < b.x end
         return a.y < b.y
     end)
-    if mons[1] then hl.config({ cursor = { default_monitor = mons[1].name } }) end
+    local cursor_mon = mons[1]
+    for _, m in ipairs(mons) do
+        if m.description == main then cursor_mon = m end
+    end
+    if cursor_mon then hl.config({ cursor = { default_monitor = cursor_mon.name } }) end
     local focused = hl.get_active_monitor()
     local moved = false
     for i, m in ipairs(mons) do
@@ -85,9 +89,18 @@ local function order_workspaces()
             moved = true
         end
     end
+    -- A screen left on an empty workspace with another number (its own was emptied and removed) gets its own back
+    for i, m in ipairs(mons) do
+        local cur = m.active_workspace
+        if cur and cur.id ~= i and cur.windows == 0 then
+            hl.dispatch(hl.dsp.focus({ monitor = m.name }))
+            hl.dispatch(hl.dsp.focus({ workspace = i }))
+            moved = true
+        end
+    end
     if moved and focused then hl.dispatch(hl.dsp.focus({ monitor = focused.name })) end
 end
--- Global so bin/display-mode can renumber after a new main screen: hyprctl eval 'order_workspaces()'
+-- Global so bin/display-mode can apply a new main screen: hyprctl eval 'order_workspaces()'
 _G.order_workspaces = order_workspaces
 order_workspaces()
 hl.on("hyprland.start", order_workspaces)
