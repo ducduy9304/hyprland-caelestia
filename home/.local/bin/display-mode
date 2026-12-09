@@ -14,7 +14,7 @@ choice=$("$(dirname "$0")/display-picker")
 [ -n "$choice" ] || exit 0
 mkdir -p "$state"
 
-# "main:<description>" from the Main screen row: save it and renumber workspaces from that screen (hypr-user.lua)
+# "main:<description>" from the Main screen row: save it so the cursor starts there at login (hypr-user.lua)
 case $choice in main:*)
     printf '%s\n' "${choice#main:}" >"$state/display-main"
     hyprctl eval 'order_workspaces()' >/dev/null
