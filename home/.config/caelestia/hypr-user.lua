@@ -257,9 +257,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("systemctl --user import-environment XDG_SESSION_CLASS")
 end)
 
--- Any screen on HDMI runs at its highest refresh rate unless monitors.lua names it.
--- Overrides the fixed 1920x1080@99.65 HDMI-A-1 rule in ~/.config/hypr/hyprland.lua, which held a 144 Hz screen at 100 Hz
-hl.monitor({ output = "HDMI-A-1", mode = "highrr", position = "auto", scale = 1 })
+-- Any screen without its own rule (saved layout, monitors.lua) runs at its highest refresh rate, on any port
+hl.monitor({ output = "", mode = "highrr", position = "auto", scale = 1 })
 
 -- Hand-written monitor rules (~/.config/hypr/monitors.lua, hl.monitor lines), if any
 pcall(require, "monitors")
@@ -270,6 +269,7 @@ pcall(require, "monitors")
 local layout_file = home .. "/.local/state/display-layout.lua"
 local ok_layout, saved_layout = pcall(dofile, layout_file)
 if not ok_layout or type(saved_layout) ~= "table" then saved_layout = {} end
+saved_layout[""] = nil -- "desc:" with an empty description would match any screen
 
 for desc, s in pairs(saved_layout) do
     hl.monitor({ output = "desc:" .. desc, mode = s.mode, position = s.position, scale = s.scale, transform = s.transform })
@@ -286,7 +286,8 @@ local function save_layout()
     local mons = {}
     for _, m in ipairs(hl.get_monitors({ all = true })) do
         if m.name ~= "FALLBACK" then
-            if not m.enabled or m.is_mirror then return end
+            -- No description means the EDID is not read yet (e.g. on resume), so the layout is not final
+            if not m.enabled or m.is_mirror or m.description == "" then return end
             mons[#mons + 1] = m
         end
     end
