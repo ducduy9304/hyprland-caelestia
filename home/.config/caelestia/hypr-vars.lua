@@ -1,7 +1,7 @@
 return {
     browser     = "brave-browser",
     editor      = "code",
-    fileExplorer = "nautilus",
+    fileExplorer = os.getenv("HOME") .. "/.local/bin/arke",
     terminal    = "gnome-terminal --window",
     -- Caelestia also writes the cursor to GNOME's settings, so keep GNOME's default
     cursorTheme = "Yaru",

@@ -187,6 +187,12 @@ PeaZip (archiver with a right-click menu in Nautilus) is not in the Ubuntu archi
 sudo apt install ./peazip_*.LINUX.Qt6-1_amd64.deb python3-nautilus
 ```
 
+Arke (the file manager on `Super + E` and the default folder opener) installs per user with its own script, into `~/.local/arke.app` with `~/.local/bin/arke`. Its tray icon in the bar is set in `shell.json` (`bar.tray.iconSubs`, an absolute path under the person's home):
+
+```bash
+curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+```
+
 Ubuntu 24.04: the Qt6 build also needs `libqt6printsupport6t64`, which the `.deb` does not pull in (`ldd /usr/lib/peazip/peazip | grep 'not found'` shows `libQt6PrintSupport.so.6`). Add it to the same line.
 
 Ubuntu 24.04: drop `swappy` and `ptyxis` from that line. Install swappy with `nix profile add nixpkgs#swappy` after Nix is in, and keep `gnome-terminal` (or install Ptyxis from Flathub as `app.devsuite.Ptyxis`), then change `terminal` in `hypr-vars.lua` and `general.apps.terminal` in `shell.json` to match.
@@ -332,6 +338,7 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | Zotero opens from the launcher. Its own `zotero.desktop` finds the install folder through `%k`, which Quickshell leaves empty, so this copy calls `/opt/zotero/zotero` directly. Change the path if Zotero lives somewhere else | `share/applications/zotero.desktop` |
 | PeaZip submenu in Nautilus' right-click menu (add to archive, extract, extract here, extract to a new folder, test), in both sessions; restart Nautilus (`nautilus -q`) to load it. PeaZip opens dark through a wrapper and is listed as an archive opener | `share/nautilus-python/extensions/peazip_menu.py`, `share/applications/peazip.desktop`, `bin/peazip` |
 | Default apps, cursor, disabled default binds | `hypr-vars.lua` |
+| Arke look and behaviour (dark, details view, preview pane, tray icon). Arke rewrites the file, so copy it instead of linking | `arke/settings.json` |
 | Notification click runs its action, launcher size, weather, no session gif, terminal | `shell.json` |
 | Thinner bar | `shell-tokens.json` |
 | Bar shows each workspace's windows with their real app icons, and no shape on workspaces that have windows | `caelestia/nix/bar-app-icons.patch` |
@@ -352,7 +359,7 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | `elan06fa:00-04f3:31ad-touchpad` | `hypr-user.lua` | Get the real name from `hyprctl devices`. Delete the block on a PC without a touchpad. Mouse speed and acceleration are set once for every mouse (`input.sensitivity`, `input.accel_profile`), so no mouse names are needed |
 | `hl.exec_cmd("netbird-ui")` | `hypr-user.lua` | Delete unless NetBird is installed. Hyprland does not read `~/.config/autostart`, so other tray apps the person uses in GNOME go here |
 | dGPU detection block | `hypr-user.lua` | Harmless on Intel/AMD-only machines. On NVIDIA-only machines it sets the NVIDIA VA-API/GLX variables, which is correct |
-| `brave-browser`, `code`, `nautilus`, `ptyxis --new-window` | `hypr-vars.lua` | Use the person's apps. Check each with `command -v` |
+| `brave-browser`, `code`, `~/.local/bin/arke`, `ptyxis --new-window` | `hypr-vars.lua` | Use the person's apps. Check each with `command -v` |
 | `cursorTheme = "Yaru"` | `hypr-vars.lua` | Caelestia writes the cursor into GNOME's settings too, so use GNOME's current one: `gsettings get org.gnome.desktop.interface cursor-theme` (`Adwaita` on Fedora and Arch) |
 | `general.apps.terminal` | `shell.json` | Same terminal as `hypr-vars.lua` |
 | `services.weatherLocation` (`"10.7769,106.7009"`, Ho Chi Minh City) | `shell.json` | The person's city as `"lat,lon"`, or delete the key to use IP location |

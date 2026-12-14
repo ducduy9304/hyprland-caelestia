@@ -10,7 +10,7 @@ Every key and gesture on this setup, checked against `hyprctl binds` on the refe
 |---|---|
 | Tap `Super` | Open the app launcher (type to search) |
 | `Super + T` | Terminal (Ptyxis) |
-| `Super + E` | Files (Nautilus) |
+| `Super + E` | Files (Arke) |
 | `Super + Q` | Close the window |
 | `Super + F` | Maximize or restore the window, bar stays visible |
 | `Super + 1` … `Super + 0` | Go to workspace 1 to 10 |
@@ -25,7 +25,7 @@ Every key and gesture on this setup, checked against `hyprctl binds` on the refe
 |---|---|---|
 | Tap `Super` | App launcher | |
 | `Super + T` | Terminal (Ptyxis) | custom app |
-| `Super + E` | File manager (Nautilus) | custom app |
+| `Super + E` | File manager (Arke) | custom app |
 | `Super + C` | Editor (VS Code) | custom app |
 | `Ctrl + Alt + V` | Audio settings (pwvucontrol) | |
 | `Ctrl + Shift + Escape` | System monitor (btop in a floating foot window) | |
