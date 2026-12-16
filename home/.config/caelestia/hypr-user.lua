@@ -60,7 +60,8 @@ hl.config({ dwindle = { force_split = 2 } })
 -- The main screen (picked in the SUPER + P popup, saved here as its description; without it, the leftmost) only
 -- decides where the cursor starts at login
 local main_file = home .. "/.local/state/display-main"
-local function order_workspaces()
+-- rules_only: on a config reload (every wallpaper change reloads the colour scheme) set the rules but leave focus alone
+local function order_workspaces(rules_only)
     local f = io.open(main_file)
     local main = f and f:read("l")
     if f then f:close() end
@@ -79,7 +80,7 @@ local function order_workspaces()
     for i, m in ipairs(mons) do
         hl.workspace_rule({ workspace = tostring(i), monitor = m.name, default = true })
         local ws = hl.get_workspace(i)
-        if ws and ws.monitor and ws.monitor.name ~= m.name then
+        if not rules_only and ws and ws.monitor and ws.monitor.name ~= m.name then
             hl.dispatch(hl.dsp.workspace.move({ workspace = i, monitor = m.name }))
             hl.dispatch(hl.dsp.focus({ workspace = i })) -- a moved workspace is not shown on its new screen by itself
             moved = true
@@ -88,7 +89,7 @@ local function order_workspaces()
     -- A screen left on an empty workspace with another number (its own was emptied and removed) gets its own back
     for i, m in ipairs(mons) do
         local cur = m.active_workspace
-        if cur and cur.id ~= i and cur.windows == 0 then
+        if not rules_only and cur and cur.id ~= i and cur.windows == 0 then
             hl.dispatch(hl.dsp.focus({ monitor = m.name }))
             hl.dispatch(hl.dsp.focus({ workspace = i }))
             moved = true
@@ -98,9 +99,9 @@ local function order_workspaces()
 end
 -- Global so bin/display-mode can apply a new main screen: hyprctl eval 'order_workspaces()'
 _G.order_workspaces = order_workspaces
-order_workspaces()
-hl.on("hyprland.start", order_workspaces)
-hl.on("monitor.layout_changed", order_workspaces)
+order_workspaces(true)
+hl.on("hyprland.start", function() order_workspaces() end)
+hl.on("monitor.layout_changed", function() order_workspaces() end)
 
 -- Fullscreen HDR video made Hyprland switch the monitor to HDR, which is slow and fails without a 10-bit link
 hl.config({ render = { cm_auto_hdr = 0 } })
