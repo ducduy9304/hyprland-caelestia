@@ -187,7 +187,7 @@ PeaZip (archiver with a right-click menu in Nautilus) is not in the Ubuntu archi
 sudo apt install ./peazip_*.LINUX.Qt6-1_amd64.deb python3-nautilus
 ```
 
-Arke (the file manager on `Super + E` and the default folder opener) installs per user with its own script, into `~/.local/arke.app` with `~/.local/bin/arke`. Its tray icon in the bar is set in `shell.json` (`bar.tray.iconSubs`, an absolute path under the person's home):
+Arke (an optional file manager) installs per user with its own script, into `~/.local/arke.app` with `~/.local/bin/arke`. Its tray icon in the bar is set in `shell.json` (`bar.tray.iconSubs`, an absolute path under the person's home):
 
 ```bash
 curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
@@ -359,7 +359,7 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | `elan06fa:00-04f3:31ad-touchpad` | `hypr-user.lua` | Get the real name from `hyprctl devices`. Delete the block on a PC without a touchpad. Mouse speed and acceleration are set once for every mouse (`input.sensitivity`, `input.accel_profile`), so no mouse names are needed |
 | `hl.exec_cmd("netbird-ui")` | `hypr-user.lua` | Delete unless NetBird is installed. Hyprland does not read `~/.config/autostart`, so other tray apps the person uses in GNOME go here |
 | dGPU detection block | `hypr-user.lua` | Harmless on Intel/AMD-only machines. On NVIDIA-only machines it sets the NVIDIA VA-API/GLX variables, which is correct |
-| `brave-browser`, `code`, `~/.local/bin/arke`, `ptyxis --new-window` | `hypr-vars.lua` | Use the person's apps. Check each with `command -v` |
+| `brave-browser`, `code`, `nautilus`, `ptyxis --new-window` | `hypr-vars.lua` | Use the person's apps. Check each with `command -v` |
 | `cursorTheme = "Yaru"` | `hypr-vars.lua` | Caelestia writes the cursor into GNOME's settings too, so use GNOME's current one: `gsettings get org.gnome.desktop.interface cursor-theme` (`Adwaita` on Fedora and Arch) |
 | `general.apps.terminal` | `shell.json` | Same terminal as `hypr-vars.lua` |
 | `services.weatherLocation` (`"10.7769,106.7009"`, Ho Chi Minh City) | `shell.json` | The person's city as `"lat,lon"`, or delete the key to use IP location |
