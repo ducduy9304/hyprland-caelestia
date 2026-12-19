@@ -174,6 +174,7 @@ After editing a Hyprland file, run `hyprctl reload`. A red bar at the top means 
 | `.config/environment.d/90-fcitx5.conf` | Input method variables for every session |
 | `.config/autostart/org.fcitx.Fcitx5.desktop` | Starts fcitx5 in the GNOME session |
 | `.local/share/applications/network.cycles.wdisplays.desktop` | Names the monitor settings app "wdisplays" so the launcher finds it. What you set there is saved by `hypr-user.lua` and comes back at the next login |
+| `.local/share/applications/org.coolercontrol.CoolerControl.desktop` | Starts CoolerControl (fan control) under XWayland, because its window stays black on Wayland with NVIDIA |
 | `.local/share/applications/zotero.desktop` | Starts Zotero from `/opt/zotero` with a plain path, because the Caelestia launcher cannot run the `%k` trick in Zotero's own desktop file |
 | `.local/share/applications/peazip.desktop` | PeaZip in the launcher and as the archive opener, through the dark-mode wrapper |
 | `.local/share/nautilus-python/extensions/peazip_menu.py` | PeaZip submenu in Nautilus' right-click menu: add to archive, extract, extract here, test |
