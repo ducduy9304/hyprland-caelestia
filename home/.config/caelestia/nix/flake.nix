@@ -13,7 +13,7 @@
     systemNmcli = pkgs.writeShellScriptBin "nmcli" ''exec /usr/bin/nmcli "$@"'';
 
     shell = (cli.inputs.caelestia-shell.packages.${system}.default.override {networkmanager = systemNmcli;}).overrideAttrs (old: {
-      patches = (old.patches or []) ++ [./workspace-attention.patch ./bar-clock.patch ./bar-app-name.patch ./notif-icon.patch ./hover-click.patch ./bt-pairing.patch ./switcher.patch ./clipboard.patch ./bar-app-icons.patch ./network-settings.patch ./host-env.patch];
+      patches = (old.patches or []) ++ [./workspace-attention.patch ./bar-clock.patch ./bar-app-name.patch ./notif-icon.patch ./hover-click.patch ./bt-pairing.patch ./switcher.patch ./clipboard.patch ./bar-app-icons.patch ./network-settings.patch ./wifi-password.patch ./host-env.patch];
     });
   in {
     packages.${system}.default = cli.packages.${system}.with-shell.override {caelestia-shell = shell;};

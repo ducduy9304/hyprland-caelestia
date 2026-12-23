@@ -20,7 +20,7 @@ hl.env("SDL_IM_MODULE", "fcitx")
 hl.env("QS_ICON_THEME", "Papirus-Dark")
 
 -- BIOS dGPU (G-Sync) mode: every connected screen is on NVIDIA, so point apps at its VA-API and GLX.
--- Hybrid mode keeps the AMD defaults. ~/.local/bin/caelestia does the same check for nixGL.
+-- Hybrid mode keeps the AMD defaults. ~/.local/bin/caelestia does a similar check for nixGL.
 local probe = io.popen([[for s in /sys/class/drm/card*-*/status; do
     [ "$(cat "$s")" = connected ] || continue
     n=$(basename "$(dirname "$s")"); cat "/sys/class/drm/${n%%-*}/device/vendor"
