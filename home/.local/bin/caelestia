@@ -3,6 +3,8 @@
 # Hybrid BIOS mode: the laptop panel is on the AMD iGPU, so Mesa (nixGLIntel) is right.
 # dGPU/G-Sync BIOS mode: every connected screen is on the NVIDIA GPU, so use nixGLNvidia,
 # which only works when it was built for the exact running driver version.
+# Desktop with a screen on each GPU: Hyprland renders on the boot GPU. If that is NVIDIA, Mesa can't
+# drive it and falls back to drawing on the CPU (llvmpipe), so use nixGLNvidia there too.
 
 gl="$HOME/.nix-profile/bin/nixGLIntel"
 
@@ -18,7 +20,14 @@ on_nvidia_only() {
     return $found
 }
 
-if on_nvidia_only; then
+boot_gpu_is_nvidia() {
+    for gpu in /sys/class/drm/card*/device; do
+        [ "$(cat "$gpu/boot_vga" 2>/dev/null)" = 1 ] && [ "$(cat "$gpu/vendor")" = 0x10de ] && return 0
+    done
+    return 1
+}
+
+if on_nvidia_only || boot_gpu_is_nvidia; then
     driver=$(cat /sys/module/nvidia/version 2>/dev/null)
     nvidia_gl="$HOME/.nix-profile/bin/nixGLNvidia-$driver"
     if [ -x "$nvidia_gl" ]; then
