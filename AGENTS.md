@@ -243,7 +243,7 @@ NVIDIA-only machines, hybrid laptops booted in dGPU mode and desktops whose boot
 ~/.local/bin/install-nixgl-nvidia
 ```
 
-The `~/.local/bin/caelestia` wrapper picks `nixGLNvidia-<version>` when every connected screen sits on an NVIDIA GPU or the boot GPU (`boot_vga`, the one Hyprland renders on) is NVIDIA, and `nixGLIntel` otherwise. If the matching build is missing, it shows a notification asking for `install-nixgl-nvidia`.
+The `~/.local/bin/caelestia` wrapper picks `nixGLNvidia-<version>` when every connected screen sits on an NVIDIA GPU or the boot GPU (`boot_vga`, the one Hyprland renders on) is NVIDIA, and `nixGLIntel` otherwise. If the matching build is missing (the driver was updated), every shell start shows a notification for 5 minutes; clicking it runs `install-nixgl-nvidia` in a terminal and restarts the shell.
 
 ### Route B (Arch): AUR
 

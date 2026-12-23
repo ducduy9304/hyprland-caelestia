@@ -3,6 +3,7 @@
 # nixGL can't auto-detect the open kernel module ("Open Kernel Module for x86_64  X.Y.Z"),
 # so the version is passed explicitly.
 set -e
+PATH="$PATH:/nix/var/nix/profiles/default/bin" # Not on PATH when started from Hyprland
 
 version=$(cat /sys/module/nvidia/version)
 echo "NVIDIA driver: $version"

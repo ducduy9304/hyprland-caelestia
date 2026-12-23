@@ -1,12 +1,13 @@
 #!/usr/bin/python3
 # Show a notification with one action button and print the action key if it is clicked.
 # Ubuntu's notify-send wrongly reports that Caelestia has no actions, so this talks to D-Bus directly.
-# usage: notify-action APP ICON SUMMARY BODY KEY LABEL
+# usage: notify-action APP ICON SUMMARY BODY KEY LABEL [TIMEOUT_MS]
 import sys
 
 from gi.repository import Gio, GLib
 
 app, icon, summary, body, key, label = sys.argv[1:7]
+timeout = int(sys.argv[7]) if len(sys.argv) > 7 else -1
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 loop = GLib.MainLoop()
 nid = None
@@ -25,7 +26,7 @@ bus.signal_subscribe(None, "org.freedesktop.Notifications", None, "/org/freedesk
 nid = bus.call_sync(
     "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
     GLib.Variant("(susssasa{sv}i)", (app, 0, icon, summary, body, [key, label],
-                                     {"image-path": GLib.Variant("s", icon)}, -1)),
+                                     {"image-path": GLib.Variant("s", icon)}, timeout)),
     GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, -1, None,
 ).unpack()[0]
 
