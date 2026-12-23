@@ -27,14 +27,25 @@ boot_gpu_is_nvidia() {
     return 1
 }
 
+remind_install() {
+    # The shell shows the notifications, so wait until it is up
+    gdbus wait --session --timeout 60 org.freedesktop.Notifications || return
+    clicked=$("$HOME/.local/bin/notify-action" Caelestia dialog-warning "Click to fix slow shell" \
+        "The NVIDIA driver is now $1. The shell needs the same version (about 400 MB)." \
+        install Install 300000)
+    [ "$clicked" = install ] || return
+    foot -T "Update the shell's NVIDIA driver" sh -c \
+        '"$HOME/.local/bin/install-nixgl-nvidia" || { echo "Failed. Press Enter to close."; read -r _; exit 1; }' &&
+        "$HOME/.local/bin/shell-restart"
+}
+
 if on_nvidia_only || boot_gpu_is_nvidia; then
     driver=$(cat /sys/module/nvidia/version 2>/dev/null)
     nvidia_gl="$HOME/.nix-profile/bin/nixGLNvidia-$driver"
     if [ -x "$nvidia_gl" ]; then
         gl="$nvidia_gl"
-    else
-        notify-send -u critical "Caelestia: nixGLNvidia missing" \
-            "NVIDIA driver is $driver. Run: install-nixgl-nvidia"
+    elif [ "$*" = "shell -d" ]; then # Only when the shell starts, not for every caelestia command
+        remind_install "$driver" >/dev/null 2>&1 &
     fi
 fi
 
