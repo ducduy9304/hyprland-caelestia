@@ -13,7 +13,11 @@
   "general": {
     "apps": {
       "terminal": [
-        "gnome-terminal"
+        "/snap/bin/ghostty",
+        "-e"
+      ],
+      "explorer": [
+        "/home/phonght/.local/bin/arke"
       ]
     },
     "idle": {
@@ -90,7 +94,7 @@
       "iconSubs": [
         {
           "id": "io.github.koimsurai.Arke",
-          "image": "/home/aits/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png"
+          "image": "/home/phonght/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png"
         }
       ]
     }

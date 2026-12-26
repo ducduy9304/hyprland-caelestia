@@ -10,7 +10,7 @@ if not has(home .. "/.nix-profile/bin") then new = new .. ":" .. home .. "/.nix-
 if not has(home .. "/.local/bin") then new = home .. "/.local/bin:" .. new end
 if new ~= path then hl.env("PATH", new) end
 
--- Vietnamese input with fcitx5-bamboo; GTK_IM_MODULE stays unset so GTK uses Wayland text-input.
+-- Vietnamese input with fcitx5-unikey; GTK_IM_MODULE stays unset so GTK uses Wayland text-input.
 -- The same values live in ~/.config/environment.d/90-fcitx5.conf for the GNOME session.
 hl.env("XMODIFIERS", "@im=fcitx")
 hl.env("QT_IM_MODULE", "fcitx")
@@ -242,8 +242,7 @@ hl.on("hyprland.start", function()
     -- polkit-gnome is not packaged on Ubuntu 26.04
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("fcitx5 -d --replace")
-    -- Hyprland doesn't run ~/.config/autostart, so start the NetBird tray here
-    hl.exec_cmd("netbird-ui")
+    -- Hyprland doesn't run ~/.config/autostart: start tray apps here with hl.exec_cmd("app")
     -- GNOME turns Bluetooth off with an rfkill block that systemd-rfkill restores at boot.
     -- The shell's toggle only sets Powered, which BlueZ refuses while blocked, so it flips straight back off
     hl.exec_cmd("rfkill unblock bluetooth")

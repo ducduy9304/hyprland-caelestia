@@ -332,14 +332,14 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | `Alt + Tab` opens a window switcher with previews, most recently used first; `Tab` moves the selection, releasing `Alt` switches, `Escape` cancels | `caelestia/nix/switcher.patch`, `hypr-user.lua`, `hypr-vars.lua` |
 | `Super + P` display mode menu like Win + P (Extend, Duplicate, PC screen only, Second screen only). It never reloads the config: while every screen is on it uses the layout `hypr-user.lua` saves (see the wdisplays row), and Extend puts the screens back there. "PC screen" is always the laptop panel, or on a desktop the leftmost screen; the main screen does not change it. A "Main screen" row under the tiles (screens that are off included) sets the main screen (where the cursor starts at login). Arrow keys move across both rows, `Enter` confirms, and the popup keeps focus (`stay_focused`) so moving the pointer away does not close it. Pinning a window moves to `Super + Shift + P` | `hypr-user.lua`, `hypr-vars.lua`, `bin/display-mode`, `bin/display-picker` (GTK4 window with GNOME Shell's display icons, needs `python3-gi`) |
 | Next wallpaper on `Super + W` | `hypr-user.lua`, `bin/wallpaper-next` |
-| Starts polkit agent, fcitx5, NetBird tray at login | `hypr-user.lua` |
+| Starts polkit agent and fcitx5 at login | `hypr-user.lua` |
 | Bluetooth pairing agent: confirmations are accepted on their own (the adapter is only pairable while the shell's pairing page is open), a passkey to type on a keyboard shows as a notification. Devices that want a code typed on this computer still need `bluetoothctl` | `hypr-user.lua`, `bin/bt-agent` |
 | Monitor resolution, refresh rate and position with wdisplays (shows up as "wdisplays" in the launcher). Every change is kept: whenever all screens are on and none is mirrored, `hypr-user.lua` saves mode, position, scale and rotation per screen (by description, since connector names change) to `~/.local/state/display-layout.lua` and applies it at the next login. Unplugged screens keep their entry. Hand-written rules in `~/.config/hypr/monitors.lua` still load, but the saved layout wins | `hypr-user.lua`, `share/applications/network.cycles.wdisplays.desktop` |
 | Zotero opens from the launcher. Its own `zotero.desktop` finds the install folder through `%k`, which Quickshell leaves empty, so this copy calls `/opt/zotero/zotero` directly. Change the path if Zotero lives somewhere else | `share/applications/zotero.desktop` |
 | CoolerControl (fan and pump control, from apt.coolercontrol.org) opens under XWayland: on Wayland its WebEngine window stays black on NVIDIA (`eglCreateContext failed with error EGL_BAD_CONTEXT`). Delete the file if CoolerControl is not installed | `share/applications/org.coolercontrol.CoolerControl.desktop` |
 | PeaZip submenu in Nautilus' right-click menu (add to archive, extract, extract here, extract to a new folder, test), in both sessions; restart Nautilus (`nautilus -q`) to load it. PeaZip opens dark through a wrapper and is listed as an archive opener | `share/nautilus-python/extensions/peazip_menu.py`, `share/applications/peazip.desktop`, `bin/peazip` |
 | Default apps, cursor, disabled default binds | `hypr-vars.lua` |
-| Arke look and behaviour (dark, details view, preview pane, tray icon). Arke rewrites the file, so copy it instead of linking | `arke/settings.json` |
+| Arke look and behaviour, copied from this machine's own settings. Arke rewrites the file, so copy it instead of linking | `arke/settings.json` |
 | Notification click runs its action, launcher size, weather, no session gif, terminal | `shell.json` |
 | Thinner bar | `shell-tokens.json` |
 | Bar shows each workspace's windows with their real app icons, and no shape on workspaces that have windows | `caelestia/nix/bar-app-icons.patch` |
@@ -359,11 +359,11 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | Value | File | How to adapt |
 |---|---|---|
 | `elan06fa:00-04f3:31ad-touchpad` | `hypr-user.lua` | Get the real name from `hyprctl devices`. Delete the block on a PC without a touchpad. Mouse speed and acceleration are set once for every mouse (`input.sensitivity`, `input.accel_profile`), so no mouse names are needed |
-| `hl.exec_cmd("netbird-ui")` | `hypr-user.lua` | Delete unless NetBird is installed. Hyprland does not read `~/.config/autostart`, so other tray apps the person uses in GNOME go here |
+| Tray apps | `hypr-user.lua` | None start by default on this branch. Hyprland does not read `~/.config/autostart`, so other tray apps the person uses in GNOME go here |
 | dGPU detection block | `hypr-user.lua` | Harmless on Intel/AMD-only machines. On NVIDIA-only machines it sets the NVIDIA VA-API/GLX variables, which is correct |
-| `brave-browser`, `code`, `nautilus`, `ptyxis --new-window` | `hypr-vars.lua` | Use the person's apps. Check each with `command -v` |
-| `cursorTheme = "Yaru"` | `hypr-vars.lua` | Caelestia writes the cursor into GNOME's settings too, so use GNOME's current one: `gsettings get org.gnome.desktop.interface cursor-theme` (`Adwaita` on Fedora and Arch) |
-| `general.apps.terminal` | `shell.json` | Same terminal as `hypr-vars.lua` |
+| `brave-browser`, `gnome-text-editor`, `~/.local/bin/arke`, `/snap/bin/ghostty` | `hypr-vars.lua` | Use the person's apps. Check each with `command -v` |
+| `cursorTheme = "macOS"`, `cursorSize = 32` | `hypr-vars.lua` | Caelestia writes the cursor into GNOME's settings too, so use GNOME's current one: `gsettings get org.gnome.desktop.interface cursor-theme` (`Adwaita` on Fedora and Arch) |
+| `general.apps.terminal` | `shell.json` | Same terminal as `hypr-vars.lua`, plus the flag that makes it run a command (`-e` for Ghostty): the shell appends the command to this list. `general.apps.explorer` is the file manager, an absolute path under the person's home |
 | `services.weatherLocation` (`"10.7769,106.7009"`, Ho Chi Minh City) | `shell.json` | The person's city as `"lat,lon"`, or delete the key to use IP location |
 | `lat`, `lon` in `[manual]` | `gammastep/config.ini` | The person's city, same as `weatherLocation`. Gammastep (night light) needs it to know sunset and sunrise. `temp-night=6500` keeps night light off |
 | `kbBrowser = {}` | `hypr-vars.lua` | Turns off `Super + W` for the browser because the wallpaper script uses it. Remove both if the person prefers the browser key |
@@ -371,10 +371,10 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 
 ## Phase 7: Vietnamese input with fcitx5
 
-Use fcitx5 + Bamboo in both sessions. ibus-bamboo crashed under Hyprland on the reference machine, and the ibus switcher kept falling back to English.
+This branch uses fcitx5 + Unikey (`fcitx5-unikey`) in both sessions; the reference machine used Bamboo. If `fcitx5` and `fcitx5-unikey` are already installed, skip the install line. ibus-bamboo crashed under Hyprland on the reference machine, and the ibus switcher kept falling back to English.
 
 ```bash
-sudo apt install fcitx5 fcitx5-bamboo fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt6 fcitx5-config-qt
+sudo apt install fcitx5 fcitx5-unikey fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt6 fcitx5-config-qt
 # Arch:   sudo pacman -S fcitx5 fcitx5-bamboo fcitx5-gtk fcitx5-qt fcitx5-configtool
 # Fedora: fcitx5 fcitx5-gtk fcitx5-qt fcitx5-configtool are in the repos; fcitx5-bamboo is not.
 #         Community COPRs exist (search "fcitx5-bamboo" on copr.fedorainfracloud.org) or build from
@@ -385,9 +385,9 @@ The repo files already set this up:
 
 | File | Purpose |
 |---|---|
-| `~/.config/fcitx5/profile` | Keyboard `us` + `bamboo`, Bamboo as default |
-| `~/.config/fcitx5/config` | `Super + Space` toggles, popup hidden |
-| `~/.config/fcitx5/conf/bamboo.conf` | Bamboo settings: Telex, spell check off, macros on, free marking, modern tone placement (`hoà`, `thuý`, `khoẻ` instead of `hòa`, `thúy`, `khỏe`). fcitx5 rewrites this file and `profile` when settings change, so after changing them in `fcitx5-configtool`, copy both back into the repo |
+| `~/.config/fcitx5/profile` | Keyboard `us` + `unikey`, Unikey as default |
+| `~/.config/fcitx5/config` | `Super + Space` or `Ctrl + Shift` toggles, popup hidden |
+| `~/.config/fcitx5/conf/bamboo.conf` | Only used if Bamboo is installed instead of Unikey. Bamboo settings: Telex, spell check off, macros on, free marking, modern tone placement (`hoà`, `thuý`, `khoẻ` instead of `hòa`, `thúy`, `khỏe`). fcitx5 rewrites this file and `profile` when settings change, so after changing them in `fcitx5-configtool`, copy both back into the repo |
 | `hypr-user.lua`, `bin/fcitx5-switch` | Hyprland takes `Super + Space` first and runs the script, which switches and shows an EN/VI notification |
 | `~/.config/environment.d/90-fcitx5.conf` | `XMODIFIERS`, `QT_IM_MODULE`, `SDL_IM_MODULE` = fcitx for every session |
 | `~/.config/autostart/org.fcitx.Fcitx5.desktop` | Starts fcitx5 in GNOME only (`OnlyShowIn=GNOME`). GNOME talks to it through fcitx5's IBus frontend |

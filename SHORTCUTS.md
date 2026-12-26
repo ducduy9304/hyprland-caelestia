@@ -9,14 +9,14 @@ Every key and gesture on this setup, checked against `hyprctl binds` on the refe
 | Key | What it does |
 |---|---|
 | Tap `Super` | Open the app launcher (type to search) |
-| `Super + T` | Terminal (Ptyxis) |
-| `Super + E` | Files (Nautilus) |
+| `Super + T` | Terminal (Ghostty) |
+| `Super + E` | Files (Arke) |
 | `Super + Q` | Close the window |
 | `Super + F` | Maximize or restore the window, bar stays visible |
 | `Super + 1` … `Super + 0` | Go to workspace 1 to 10 |
 | `Super + Alt + 1` … `0` | Move the window to workspace 1 to 10 and follow it |
 | `Super + Shift + S` | Screenshot: drag for a region, click for the whole screen |
-| `Super + Space` | Switch English / Vietnamese (fcitx5 + Bamboo) |
+| `Super + Space` | Switch English / Vietnamese (fcitx5 + Unikey) |
 | `Ctrl + Alt + Delete` | Session menu: lock, log out, reboot, shut down. Resting the pointer on the middle of the right edge for half a second opens it too |
 
 ## Apps
@@ -24,9 +24,9 @@ Every key and gesture on this setup, checked against `hyprctl binds` on the refe
 | Key | What it does | |
 |---|---|---|
 | Tap `Super` | App launcher | |
-| `Super + T` | Terminal (Ptyxis) | custom app |
-| `Super + E` | File manager (Nautilus) | custom app |
-| `Super + C` | Editor (VS Code) | custom app |
+| `Super + T` | Terminal (Ghostty) | custom app |
+| `Super + E` | File manager (Arke) | custom app |
+| `Super + C` | Editor (GNOME Text Editor) | custom app |
 | `Ctrl + Alt + V` | Audio settings (pwvucontrol) | |
 | `Ctrl + Shift + Escape` | System monitor (btop in a floating foot window) | |
 
@@ -124,7 +124,7 @@ Recordings go to `~/Videos/Recordings`.
 |---|---|
 | `Super + V` | Clipboard history popup: a vertical list with image previews. Type to search, arrows move, `Enter` pastes, `Shift + Delete` removes the selected item, `Escape` closes |
 | `Super + Period` | Emoji picker |
-| `Super + Space` | English / Vietnamese (fcitx5 + Bamboo), shows an EN/VI notification |
+| `Super + Space` | English / Vietnamese (fcitx5 + Unikey), shows an EN/VI notification |
 
 ## Media and hardware keys
 

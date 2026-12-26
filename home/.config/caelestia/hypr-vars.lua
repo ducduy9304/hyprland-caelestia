@@ -1,11 +1,12 @@
 return {
     browser     = "brave-browser",
-    editor      = "code",
-    fileExplorer = "nautilus",
-    terminal    = "gnome-terminal --window",
-    -- Caelestia also writes the cursor to GNOME's settings, so keep GNOME's default
-    cursorTheme = "Yaru",
-    cursorSize  = 24,
+    editor      = "gnome-text-editor",
+    fileExplorer = os.getenv("HOME") .. "/.local/bin/arke",
+    terminal    = "/snap/bin/ghostty", -- snap; full path because the session PATH may lack /snap/bin
+    -- Caelestia also writes the cursor to GNOME's settings, so keep the one used in GNOME
+    -- (theme in ~/.local/share/icons/macOS, linked from ~/.icons)
+    cursorTheme = "macOS",
+    cursorSize  = 32,
     -- SUPER + SHIFT + S is bound to ~/.local/bin/capture in hypr-user.lua
     kbScreenshotFreeze = {},
     -- SUPER + W is the next-wallpaper key in hypr-user.lua

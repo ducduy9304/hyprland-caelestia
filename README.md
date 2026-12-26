@@ -42,7 +42,7 @@ Hyprland and Caelestia both run on 22.04, but nobody has tested this combination
 | Area | On 22.04 | On 24.04 / 26.04 |
 |---|---|---|
 | Hyprland version | 0.54.3, frozen. The PPA no longer supports 22.04, so no bug fixes or security updates | 0.57 and kept up to date |
-| System libraries | The PPA replaces `libdrm`, `libinput`, `libxkbcommon`, `pipewire` and `qt6-wayland` with newer builds. GNOME uses them too, so a bad build can affect both sessions | The PPA only adds Hyprland's own packages |
+| System libraries | The PPA replaces `libdrm`, `libinput`, `libxkbcommon`, `pipewire` and `qt6-wayland` with newer builds. GNOME uses them too, so a bad build can affect both sessions | 26.04: the PPA only adds Hyprland's own packages. 24.04: it also upgrades `libinput`, `libxkbcommon` and `pipewire` (16 packages in Dec 2026, none removed), which GNOME uses too, so take the snapshot first |
 | Caelestia's Hyprland config | Stuck on the last old-style version (commit `15d7054`, June 2026). It never gets Caelestia's later changes | Current version, updated with Caelestia |
 | Caelestia shell and CLI | Current version from Nix, same as here | Same |
 | My tweaks in this repo | The two `.lua` files don't load. They have to be rewritten in the old config language, and two features have no simple equivalent: `Super + Shift + arrows` re-splitting two windows, and switching GPU settings automatically in dGPU mode | Copy and use |
@@ -169,8 +169,8 @@ After editing a Hyprland file, run `hyprctl reload`. A red bar at the top means 
 | `.config/caelestia/shell.json`, `shell-tokens.json` | Shell settings and a thinner bar |
 | `.config/caelestia/cli.json` | Keeps Caelestia out of GNOME's theme and terminal colours, fixes the btop toggle |
 | `.config/caelestia/nix/` | Nix flake that builds the shell and CLI at a pinned commit, plus patches that flash a workspace when a launched app was already open there, turn the bar clock into an analog face with a clock and calendar popout on click, show the app name instead of the window title, show each workspace's windows with their real app icons, fix missing notification icons, make panels open on click or after a short hover instead of on a passing pointer, let the Bluetooth panel pair devices without a separate pairing agent, and add the `Alt + Tab` window switcher and a clipboard popup with image previews |
-| `.config/fcitx5/` | English + Vietnamese (Bamboo), `Super + Space` to switch |
-| `.config/hyprland-xdg-terminals.list` | Nautilus "Open in Terminal" opens a new Ptyxis window in Hyprland instead of a tab in an existing one |
+| `.config/fcitx5/` | English + Vietnamese (Unikey), `Super + Space` to switch |
+| `.config/hyprland-xdg-terminals.list` | Nautilus "Open in Terminal" opens a new Ghostty window in Hyprland |
 | `.config/environment.d/90-fcitx5.conf` | Input method variables for every session |
 | `.config/autostart/org.fcitx.Fcitx5.desktop` | Starts fcitx5 in the GNOME session |
 | `.local/share/applications/network.cycles.wdisplays.desktop` | Names the monitor settings app "wdisplays" so the launcher finds it. What you set there is saved by `hypr-user.lua` and comes back at the next login |

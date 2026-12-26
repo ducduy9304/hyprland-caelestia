@@ -35,7 +35,7 @@ case $1 in
     # Paste into the focused window; give focus a moment to return after the popup closes
     sleep 0.15
     case $(hyprctl activewindow -j | jq -r .class) in
-        *ptyxis*|*kitty*|*foot*|*Alacritty*|*wezterm*|*terminal*|*Terminal*) mods="CTRL SHIFT" ;;
+        *ghostty*|*ptyxis*|*kitty*|*foot*|*Alacritty*|*wezterm*|*terminal*|*Terminal*) mods="CTRL SHIFT" ;;
         *) mods="CTRL" ;;
     esac
     hyprctl dispatch "hl.dsp.send_shortcut({ mods = \"$mods\", key = \"V\" })" > /dev/null
