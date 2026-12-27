@@ -1,0 +1,261 @@
+--- a/modules/drawers/Interactions.qml
++++ b/modules/drawers/Interactions.qml
+@@ -1,11 +1,13 @@
+ import QtQuick
+ import QtQuick.Controls
+ import Quickshell
++import Quickshell.Io
+ import Caelestia.Config
+ import qs.components
+ import qs.components.controls
+ import qs.modules.bar as Bar
+ import qs.modules.bar.popouts as BarPopouts
++import qs.utils
+ 
+ CustomMouseArea {
+     id: root
+@@ -24,6 +26,61 @@
+     property bool utilitiesShortcutActive
+     property bool sidebarShortcutActive
+ 
++    // Milliseconds the pointer has to rest on an edge before its panel opens; a click opens it at once.
++    // Read live from ~/.config/caelestia/hover-delay.json, which may set any of these
++    readonly property var defaultDelays: ({
++            dashboard: 500,
++            volume: 500,
++            utilities: 500,
++            bar: 500
++        })
++    property var delays: defaultDelays
++    property real barRestY
++
++    function loadDelays(text: string): void {
++        const loaded = Object.assign({}, defaultDelays);
++        try {
++            const custom = JSON.parse(text);
++            for (const key in loaded)
++                if (Number.isFinite(custom[key]) && custom[key] >= 0)
++                    loaded[key] = Math.min(custom[key], 10000);
++        } catch (e) {
++            console.warn("hover-delay.json is not valid JSON, using 500 ms:", e);
++        }
++        delays = loaded;
++    }
++
++    function stopHoverTimers(): void {
++        dashboardTimer.stop();
++        osdTimer.stop();
++        utilitiesTimer.stop();
++        barTimer.stop();
++    }
++
++    function hoverOsd(inOsd: bool): void {
++        // Always update visibility based on hover if not in shortcut mode
++        if (!osdShortcutActive) {
++            if (!inOsd) {
++                osdTimer.stop();
++                screenState.osd = false;
++                root.panels.osd.hovered = false;
++            } else if (screenState.osd) {
++                root.panels.osd.hovered = true;
++            } else if (!osdTimer.running) {
++                osdTimer.start();
++            }
++        } else if (inOsd) {
++            // If hovering over OSD area while in shortcut mode, transition to hover control
++            osdShortcutActive = false;
++            root.panels.osd.hovered = true;
++        }
++    }
++
++    function overOsd(x: real, y: real): bool {
++        const outOfSidebar = panels.sidebar.offsetScale === 1 || x < width - panels.sidebar.width * (1 - panels.sidebar.offsetScale);
++        return outOfSidebar && inRightPanel(panels.osdWrapper, x, y);
++    }
++
+     function withinPanelHeight(panel: Item, x: real, y: real): bool {
+         const panelY = root.borderThickness + panel.y;
+         return y >= panelY - Config.border.rounding && y <= panelY + panel.height + Config.border.rounding;
+@@ -65,8 +122,30 @@
+     hoverEnabled: true
+ 
+     onPressed: event => dragStart = Qt.point(event.x, event.y)
++    onClicked: event => {
++        // Releasing a drag also counts as a click
++        if (fullscreen || popouts.isDetached || Math.abs(event.x - dragStart.x) > 5 || Math.abs(event.y - dragStart.y) > 5)
++            return;
++
++        if (event.x < bar.implicitWidth) {
++            barTimer.stop();
++            bar.checkPopout(event.y);
++        } else if (Config.dashboard.showOnHover && inTopPanel(panels.dashboard, event.x, event.y)) {
++            dashboardTimer.stop();
++            screenState.dashboard = true;
++        } else if (inBottomPanel(panels.utilities, event.x, event.y, true)) {
++            utilitiesTimer.stop();
++            screenState.utilities = true;
++        } else if (overOsd(event.x, event.y)) {
++            osdTimer.stop();
++            screenState.osd = true;
++            root.panels.osd.hovered = true;
++        }
++    }
+     onContainsMouseChanged: {
+         if (!containsMouse) {
++            stopHoverTimers();
++
+             // Only hide if not activated by shortcut
+             if (!osdShortcutActive) {
+                 screenState.osd = false;
+@@ -102,6 +181,7 @@
+         const dragY = y - dragStart.y;
+ 
+         if (fullscreen) {
++            stopHoverTimers();
+             root.panels.osd.hovered = inRightPanel(panels.osdWrapper, x, y);
+             return;
+         }
+@@ -120,17 +200,7 @@
+ 
+         if (panels.sidebar.offsetScale === 1) {
+             // Show osd on hover
+-            const showOsd = inRightPanel(panels.osdWrapper, x, y);
+-
+-            // Always update visibility based on hover if not in shortcut mode
+-            if (!osdShortcutActive) {
+-                screenState.osd = showOsd;
+-                root.panels.osd.hovered = showOsd;
+-            } else if (showOsd) {
+-                // If hovering over OSD area while in shortcut mode, transition to hover control
+-                osdShortcutActive = false;
+-                root.panels.osd.hovered = true;
+-            }
++            hoverOsd(overOsd(x, y));
+ 
+             const showSidebar = pressed && dragStart.x > Math.min(width - Config.border.minThickness, bar.implicitWidth + panels.sidebar.x);
+ 
+@@ -159,17 +229,7 @@
+         } else {
+             const outOfSidebar = x < width - panels.sidebar.width * (1 - panels.sidebar.offsetScale);
+             // Show osd on hover
+-            const showOsd = outOfSidebar && inRightPanel(panels.osdWrapper, x, y);
+-
+-            // Always update visibility based on hover if not in shortcut mode
+-            if (!osdShortcutActive) {
+-                screenState.osd = showOsd;
+-                root.panels.osd.hovered = showOsd;
+-            } else if (showOsd) {
+-                // If hovering over OSD area while in shortcut mode, transition to hover control
+-                osdShortcutActive = false;
+-                root.panels.osd.hovered = true;
+-            }
++            hoverOsd(overOsd(x, y));
+ 
+             // Show/hide session on drag
+             if (pressed && outOfSidebar && inRightPanel(panels.sessionWrapper, dragStart.x, dragStart.y) && withinPanelHeight(panels.sessionWrapper, x, y)) {
+@@ -216,7 +276,12 @@
+ 
+         // Always update visibility based on hover if not in shortcut mode
+         if (!dashboardShortcutActive) {
+-            screenState.dashboard = showDashboard;
++            if (!showDashboard) {
++                dashboardTimer.stop();
++                screenState.dashboard = false;
++            } else if (!screenState.dashboard && !dashboardTimer.running) {
++                dashboardTimer.start();
++            }
+         } else if (showDashboard) {
+             // If hovering over dashboard area while in shortcut mode, transition to hover control
+             dashboardShortcutActive = false;
+@@ -235,7 +300,12 @@
+ 
+         // Always update visibility based on hover if not in shortcut mode
+         if (!utilitiesShortcutActive) {
+-            screenState.utilities = showUtilities;
++            if (!showUtilities) {
++                utilitiesTimer.stop();
++                screenState.utilities = false;
++            } else if (!screenState.utilities && !utilitiesTimer.running) {
++                utilitiesTimer.start();
++            }
+         } else if (showUtilities) {
+             // If hovering over utilities area while in shortcut mode, transition to hover control
+             utilitiesShortcutActive = false;
+@@ -243,13 +313,75 @@
+ 
+         // Show popouts on hover
+         if (x < bar.implicitWidth) {
+-            bar.checkPopout(y);
+-        } else if ((!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inLeftPanel(panels.popoutsWrapper, x, y)) {
++            if (popouts.hasCurrent) {
++                // One is already open: follow the pointer to the next icon without waiting
++                barTimer.stop();
++                bar.checkPopout(y);
++            } else if (!barTimer.running || Math.abs(y - barRestY) > 10) {
++                barRestY = y;
++                barTimer.restart();
++            }
++        } else {
++            barTimer.stop();
++        }
++
++        if (x >= bar.implicitWidth && ((!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inLeftPanel(panels.popoutsWrapper, x, y))) {
+             popouts.hasCurrent = false;
+             bar.closeTray();
+         }
+     }
+ 
++    FileView {
++        path: `${Paths.config}/hover-delay.json`
++        watchChanges: true
++        printErrors: false
++        onFileChanged: reload()
++        onLoaded: root.loadDelays(text())
++        onLoadFailed: root.delays = root.defaultDelays
++    }
++
++    Timer {
++        id: dashboardTimer
++
++        interval: root.delays.dashboard
++        onTriggered: {
++            if (root.containsMouse && !root.fullscreen && root.inTopPanel(root.panels.dashboard, root.mouseX, root.mouseY))
++                root.screenState.dashboard = true;
++        }
++    }
++
++    Timer {
++        id: osdTimer
++
++        interval: root.delays.volume
++        onTriggered: {
++            if (root.containsMouse && !root.fullscreen && root.overOsd(root.mouseX, root.mouseY)) {
++                root.screenState.osd = true;
++                root.panels.osd.hovered = true;
++            }
++        }
++    }
++
++    Timer {
++        id: utilitiesTimer
++
++        interval: root.delays.utilities
++        onTriggered: {
++            if (root.containsMouse && !root.fullscreen && root.inBottomPanel(root.panels.utilities, root.mouseX, root.mouseY, true))
++                root.screenState.utilities = true;
++        }
++    }
++
++    Timer {
++        id: barTimer
++
++        interval: root.delays.bar
++        onTriggered: {
++            if (root.containsMouse && !root.fullscreen && !root.popouts.isDetached && root.mouseX < root.bar.implicitWidth)
++                root.bar.checkPopout(root.mouseY);
++        }
++    }
++
+     // Monitor individual visibility changes
+     Connections {
+         function onLauncherChanged() {
