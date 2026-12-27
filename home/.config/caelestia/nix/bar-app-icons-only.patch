@@ -1,0 +1,109 @@
+--- a/modules/bar/components/workspaces/ActiveIndicator.qml
++++ b/modules/bar/components/workspaces/ActiveIndicator.qml
+@@ -79,4 +79,16 @@
+ 
+         anchors.horizontalCenter: parent.horizontalCenter
+     }
++
++    // The colouriser tints everything under the indicator; draw the app icons again on top in their own colours
++    ShaderEffectSource {
++        readonly property Item src: root.activeWs?.windowsItem ?? null
++
++        visible: !!src
++        sourceItem: src
++        x: colouriser.x + (root.activeWs?.x ?? 0) + (src?.x ?? 0)
++        y: colouriser.y + (root.activeWs?.LazyListView.layoutY ?? 0) + (src?.y ?? 0)
++        width: src?.width ?? 0
++        height: src?.height ?? 0
++    }
+ }
+--- a/modules/bar/components/workspaces/Workspace.qml
++++ b/modules/bar/components/workspaces/Workspace.qml
+@@ -4,6 +4,7 @@
+ import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Hyprland
++import Quickshell.Widgets
+ import M3Shapes
+ import Caelestia.Components
+ import Caelestia.Config
+@@ -19,6 +20,7 @@
+     required property int activeWsId
+     required property int ws
+     required property HyprlandMonitor monitor
++    readonly property Item windowsItem: windows // read by ActiveIndicator to draw the icons uncoloured
+ 
+     required property int displayType
+     required property bool showWindows
+@@ -60,7 +62,7 @@
+     }
+ 
+     anchors.horizontalCenter: parent?.horizontalCenter
+-    LazyListView.preferredHeight: LazyListView.removing ? 0 : layout.implicitHeight + (hasWindows ? Tokens.padding.extraSmall : 0)
++    LazyListView.preferredHeight: LazyListView.removing ? 0 : layout.implicitHeight + (hasWindows ? Tokens.padding.extraSmall / 2 : 0)
+     LazyListView.visibleHeight: LazyListView.preferredHeight
+ 
+     opacity: LazyListView.removing || LazyListView.adding ? 0 : 1
+@@ -182,7 +184,9 @@
+             id: indicator
+ 
+             Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
+-            Layout.preferredHeight: Tokens.sizes.bar.innerWidth - Tokens.padding.small
++            // A workspace with windows shows only their icons; the shape is left for empty workspaces
++            Layout.preferredHeight: root.hasWindows ? 0 : Tokens.sizes.bar.innerWidth - Tokens.padding.small
++            visible: !root.hasWindows
+             sourceComponent: {
+                 if (root.displayType === BarWorkspaceDisplay.Icons)
+                     return iconLoaderComponent;
+@@ -200,7 +204,8 @@
+             asynchronous: true
+ 
+             Layout.fillWidth: true
+-            Layout.topMargin: -Tokens.spacing.extraSmall / 2
++            // Half the workspace's extra padding above the icons and half below, so they sit centred in the highlight
++            Layout.topMargin: root.hasWindows ? Tokens.padding.extraSmall / 2 : 0
+             Layout.preferredHeight: root.hasWindows && item ? (item as LazyListView).layoutHeight : 0
+ 
+             visible: active
+@@ -220,18 +225,35 @@
+                     }
+                 }
+ 
+-                delegate: MaterialIcon {
++                // The app's own icon instead of a generic category glyph, so each window is recognisable
++                delegate: Item {
+                     id: win
+ 
+                     required property var modelData
+                     required property int index // Needed, LazyListView will fail to set it if it doesn't exist
++                    // GNOME Terminal's window class matches no desktop entry, so its icon would not be found
++                    readonly property string appClass: {
++                        const cls = modelData.lastIpcObject.class ?? "";
++                        return cls === "gnome-terminal-server" ? "org.gnome.Terminal" : cls;
++                    }
++
++                    implicitWidth: Tokens.sizes.bar.innerWidth
++                    implicitHeight: icon.implicitSize + Tokens.padding.extraSmall
+ 
+-                    grade: 0
+-                    horizontalAlignment: Text.AlignHCenter
+-                    text: Icons.getAppCategoryIcon(modelData.lastIpcObject.class, "terminal")
+-                    color: root.onOtherMonitor ? root.offMonitorColour : Colours.palette.m3onSurfaceVariant
++                    opacity: {
++                        if (LazyListView.adding || LazyListView.removing)
++                            return 0;
++                        return root.onOtherMonitor ? 0.5 : 1;
++                    }
+ 
+-                    opacity: LazyListView.adding || LazyListView.removing ? 0 : 1
++                    IconImage {
++                        id: icon
++
++                        anchors.centerIn: parent
++                        asynchronous: true
++                        implicitSize: 14
++                        source: Icons.getAppIcon(win.appClass, "application-x-executable")
++                    }
+ 
+                     Behavior on opacity {
+                         Anim {

@@ -1,102 +1,47 @@
 {
-  "appearance": {
-    "transparency": {
-      "enabled": true,
-      "base": 0.5,
-      "layers": 1
-    }
-  },
-  "dashboard": {
-    "showClockSeconds": false,
-    "showDashboard": true
-  },
-  "general": {
-    "apps": {
-      "terminal": [
-        "/snap/bin/ghostty",
-        "-e"
-      ],
-      "explorer": [
-        "/home/phonght/.local/bin/arke"
-      ]
-    },
-    "idle": {
-      "timeouts": [
-        {
-          "timeout": 3600,
-          "idleAction": [
-            "systemctl",
-            "suspend"
-          ],
-          "inhibitWhenCharging": true
+    "appearance": {
+        "transparency": {
+            "enabled": true
         }
-      ]
-    }
-  },
-  "launcher": {
-    "maxShown": 12
-  },
-  "notifs": {
-    "actionOnClick": true
-  },
-  "services": {
-    "sensorUnits": "Celsius",
-    "weatherUnits": "Celsius",
-    "weatherLocation": "10.7769,106.7009"
-  },
-  "paths": {
-    "sessionGif": ""
-  },
-  "bar": {
-    "entries": [
-      {
-        "id": "logo",
-        "enabled": true
-      },
-      {
-        "id": "workspaces",
-        "enabled": true
-      },
-      {
-        "id": "spacer",
-        "enabled": true
-      },
-      {
-        "id": "clock",
-        "enabled": true
-      },
-      {
-        "id": "activeWindow",
-        "enabled": true
-      },
-      {
-        "id": "spacer",
-        "enabled": true
-      },
-      {
-        "id": "tray",
-        "enabled": true
-      },
-      {
-        "id": "statusIcons",
-        "enabled": true
-      },
-      {
-        "id": "power",
-        "enabled": true
-      }
-    ],
-    "clock": {
-      "showDate": true,
-      "showIcon": false
     },
-    "tray": {
-      "iconSubs": [
-        {
-          "id": "io.github.koimsurai.Arke",
-          "image": "/home/phonght/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png"
+    "background": {
+        "wallpaperEnabled": true
+    },
+    "bar": {
+        "tray": {
+            "iconSubs": [
+                {
+                    "icon": "",
+                    "id": "io.github.koimsurai.Arke",
+                    "image": "/home/phonght/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png"
+                }
+            ]
         }
-      ]
+    },
+    "general": {
+        "apps": {
+            "audio": [
+                "pavucontrol"
+            ],
+            "explorer": [
+                "/home/phonght/.local/bin/arke"
+            ],
+            "terminal": [
+                "/snap/bin/ghostty",
+                "-e"
+            ]
+        },
+        "idle": {
+            "timeouts": [
+                {
+                    "timeout": 3600,
+                    "idleAction": [
+                        "systemctl",
+                        "suspend"
+                    ],
+                    "inhibitWhenCharging": true
+                }
+            ]
+        }
     }
-  }
 }

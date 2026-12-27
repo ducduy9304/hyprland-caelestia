@@ -13,6 +13,27 @@ This repo holds my personal config, the scripts that fill the gaps, and a runboo
 | `home/` | Both | Files that go into `~/` |
 | `system/` | Both | Files that go into `/etc` |
 
+## This branch: default Caelestia on an Acer laptop
+
+`phong-acer-ubuntu-24.04` runs on Ubuntu 24.04 with an Intel UHD iGPU and an RTX 3050 (tested 2026-12-27). It keeps Caelestia's defaults and adds only what is listed here. Where the rest of this README, AGENTS.md or SHORTCUTS.md describes more, that is the original setup on `ubuntu-26.04`.
+
+| What | How it works here |
+|---|---|
+| Apps | Ghostty, Arke, Brave, fcitx5 with Unikey, macOS cursor at size 32 |
+| `Alt + Tab` | Popup with a preview of every window |
+| `Super + V` | Clipboard history with image previews |
+| Bar | Each window shows its own app icon |
+| `Super + F`, `Super + Alt + F` | Maximize with the bar visible, true fullscreen |
+| `Super + J`, `Super + K` | Previous, next workspace |
+| `Super + Shift + S` | Screenshot: drag a region or click for the whole screen, click the notification to draw on it |
+| Touchpad | 3-finger swipe switches workspaces, pointer speed 0.43 |
+| Mouse | Drag a window's edge to resize it |
+| Lock and sleep | No automatic lock. Sleeps after 1 hour idle, not while charging. `Super + L` locks |
+| Screens | Laptop panel (144 Hz) is the main screen, Philips (165 Hz) sits above it |
+| GPU | `~/.config/caelestia/gpu` says `nvidia` or `intel`, read at login. With a blurred window the HDMI screen reached 62 fps on Intel and 165 on NVIDIA |
+
+The flake builds the shell with `switcher`, `clipboard`, `bar-app-icons-only` and `host-env`; the other patches stay in the folder unused. Install swappy from the same flake: `nix profile add path:<repo>/home/.config/caelestia/nix#swappy`. The monitor names, touchpad name, PCI addresses and `/home/phonght` paths belong to this machine.
+
 ## Set up another machine
 
 1. Clone this repo on the target machine.

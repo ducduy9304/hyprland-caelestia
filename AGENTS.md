@@ -2,6 +2,8 @@
 
 You are an AI coding agent (Claude Code, Codex or similar) helping a person move a GNOME desktop to Hyprland with the Caelestia shell, using the configs in this repo. Read this whole file before running anything. [README.md](README.md) explains the setup for humans, and [SHORTCUTS.md](SHORTCUTS.md) lists every key.
 
+On the branch `phong-acer-ubuntu-24.04`, read "This branch" in README.md first: it runs close to default Caelestia, so many files and patches described below are not used there.
+
 The reference machine where all of this was built and tested:
 
 | | |
@@ -476,6 +478,8 @@ Every row here happened on the reference machine.
 | Claude desktop says "No system keyring is available" in Hyprland | Electron only looks for a keyring on desktops it knows, and `XDG_CURRENT_DESKTOP=Hyprland` is not one | `share/applications/com.anthropic.Claude.desktop` adds `--password-store=gnome-libsecret` |
 | A tray icon shows as a pink and black square right after installing an app | The shell reads the icon theme once at start, so icons installed later are not found | Restart the shell: `Ctrl + Super + Alt + R` |
 | NVIDIA looks awake at 8 W in `nvidia-smi` | `nvidia-smi` wakes the card to read it | Read `power/runtime_status` in sysfs instead |
+| Nix build: `Failed to fetch git repository 'https://git.outfoxxed.me/outfoxxed/quickshell'` | Since December 2026 that server asks for a login | The flake takes the same commit from `github:quickshell-mirror/quickshell` (same `narHash`) and keeps `nixpkgs` following the shell's |
+| Ubuntu 24.04: the clipboard popup shows no images | cliphist 0.4.0 lists them as `binary data image/png`, not `[[ binary data ... ]]` | `bin/clipboard` accepts both forms |
 
 ## Updating and rolling back
 

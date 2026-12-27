@@ -3,25 +3,5 @@
     "enableGtk": false,
     "enableChromium": false,
     "enableTerm": false
-  },
-  "toggles": {
-    "sysmon": {
-      "btop": {
-        "command": [
-          "foot",
-          "-a",
-          "btop",
-          "-T",
-          "btop",
-          "btop"
-        ]
-      }
-    }
-  },
-  "record": {
-    "extraArgs": [
-      "-fallback-cpu-encoding",
-      "yes"
-    ]
   }
 }

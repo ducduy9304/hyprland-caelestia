@@ -39,7 +39,8 @@ remind_install() {
         "$HOME/.local/bin/shell-restart"
 }
 
-if on_nvidia_only || boot_gpu_is_nvidia; then
+# CAELESTIA_GPU is set by hypr-user.lua when Hyprland itself draws on the NVIDIA card
+if [ "$CAELESTIA_GPU" = nvidia ] || on_nvidia_only || boot_gpu_is_nvidia; then
     driver=$(cat /sys/module/nvidia/version 2>/dev/null)
     nvidia_gl="$HOME/.nix-profile/bin/nixGLNvidia-$driver"
     if [ -x "$nvidia_gl" ]; then

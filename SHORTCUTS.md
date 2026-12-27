@@ -2,6 +2,8 @@
 
 Every key and gesture on this setup, checked against `hyprctl binds` on the reference machine (Hyprland 0.57.0, Caelestia dots `7845d28`).
 
+> On the branch `phong-acer-ubuntu-24.04` most custom rows below are not active. Its own keys are in README.md, "This branch"; everything else is a Caelestia default.
+
 `Super` is the Windows key. A row marked **custom** comes from this repo's `hypr-user.lua` or `hypr-vars.lua`. Every other row is a Caelestia default.
 
 ## The ten keys to learn first

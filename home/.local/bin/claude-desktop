@@ -1,0 +1,6 @@
+#!/bin/sh
+# Under Hyprland, Claude does not find GNOME Keyring by itself, so name it. Other desktops are left alone.
+case ":$XDG_CURRENT_DESKTOP:" in
+    *:Hyprland:*) exec /usr/bin/claude-desktop --password-store=gnome-libsecret "$@" ;;
+    *) exec /usr/bin/claude-desktop "$@" ;;
+esac

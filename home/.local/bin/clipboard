@@ -21,6 +21,8 @@ case $1 in
     cliphist list | while IFS= read -r line; do
         id=${line%%	*}
         ext=$(printf '%s\n' "$line" | sed -n 's/^[0-9]*	\[\[ binary data .* \(png\|jpeg\|jpg\|gif\|webp\|bmp\) [0-9]*x[0-9]* \]\]$/\1/p')
+        # cliphist in Ubuntu 24.04 writes "binary data image/png" instead of "[[ binary data 9 KiB png 128x128 ]]"
+        [ -n "$ext" ] || ext=$(printf '%s\n' "$line" | sed -n 's/^[0-9]*	binary data image\/\(png\|jpeg\|jpg\|gif\|webp\|bmp\)$/\1/p')
         img=""
         if [ -n "$ext" ]; then
             img="$cache/$id.$ext"
