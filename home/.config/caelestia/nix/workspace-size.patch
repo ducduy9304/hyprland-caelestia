@@ -1,0 +1,173 @@
+diff -urN a/modules/bar/components/workspaces/ActiveIndicator.qml b/modules/bar/components/workspaces/ActiveIndicator.qml
+--- a/modules/bar/components/workspaces/ActiveIndicator.qml	2026-12-27 17:31:41.117207243 +0700
++++ b/modules/bar/components/workspaces/ActiveIndicator.qml	2026-12-27 17:31:59.056668106 +0700
+@@ -89,8 +89,8 @@
+ 
+         visible: !!src
+         sourceItem: src
+-        x: colouriser.x + ((root.isHorizontal ? root.activeWs?.layoutStart : root.activeWs?.x) ?? 0) + (src?.x ?? 0)
+-        y: colouriser.y + ((root.isHorizontal ? root.activeWs?.y : root.activeWs?.layoutStart) ?? 0) + (src?.y ?? 0)
++        x: colouriser.x + ((root.isHorizontal ? root.activeWs?.layoutStart : root.activeWs?.x) ?? 0) + (root.activeWs?.windowsPos.x ?? 0)
++        y: colouriser.y + ((root.isHorizontal ? root.activeWs?.y : root.activeWs?.layoutStart) ?? 0) + (root.activeWs?.windowsPos.y ?? 0)
+         width: src?.width ?? 0
+         height: src?.height ?? 0
+     }
+diff -urN a/modules/bar/components/workspaces/WorkspaceList.qml b/modules/bar/components/workspaces/WorkspaceList.qml
+--- a/modules/bar/components/workspaces/WorkspaceList.qml	2026-12-27 17:31:41.117188339 +0700
++++ b/modules/bar/components/workspaces/WorkspaceList.qml	2026-12-27 17:31:59.056510914 +0700
+@@ -8,6 +8,7 @@
+ import Caelestia.Config
+ import qs.components
+ import qs.services
++import qs.utils
+ 
+ Item {
+     id: root
+@@ -22,7 +23,8 @@
+     property real maxWidth: width
+ 
+     readonly property real spacing: special ? Tokens.spacing.small : Tokens.spacing.extraSmall
+-    readonly property real itemSize: Tokens.sizes.bar.innerWidth - Tokens.padding.small
++    readonly property real itemSize: (isHorizontal ? WorkspaceSize.height : Tokens.sizes.bar.innerWidth) - Tokens.padding.small
++    readonly property real itemLength: isHorizontal ? Math.max(itemSize, WorkspaceSize.width) : itemSize
+     readonly property real contentLength: isHorizontal ? ((view.item as Item)?.implicitWidth ?? 0) : ((view.item as LazyListView)?.layoutHeight ?? 0)
+     readonly property real maxScrollOffset: Math.max(0, contentLength - (isHorizontal ? width : height))
+     readonly property Workspace activeWs: workspaces[activeIndex] ?? null
+@@ -32,7 +34,7 @@
+             return 0;
+ 
+         const count = wsIds.length;
+-        const labels = count * itemSize + Math.max(0, count - 1) * spacing; // upper bound: occupied workspaces drop their shape
++        const labels = count * itemLength + Math.max(0, count - 1) * spacing; // upper bound: occupied workspaces drop their shape
+         if (count === 0 || maxWidth <= labels)
+             return 0;
+ 
+@@ -50,7 +52,7 @@
+         }
+ 
+         const available = maxWidth - labels - demands.length * Tokens.spacing.extraSmall / 2;
+-        const slots = Math.max(0, Math.floor(available / (itemSize * 2 / 3)));
++        const slots = Math.max(0, Math.floor(available / (WorkspaceSize.icon * 4 / 3)));
+         // Preserve a uniform cap: spare width does not favour earlier workspaces.
+         let low = 0;
+         while (low < high) {
+diff -urN a/modules/bar/components/workspaces/Workspace.qml b/modules/bar/components/workspaces/Workspace.qml
+--- a/modules/bar/components/workspaces/Workspace.qml	2026-12-27 17:31:41.117237239 +0700
++++ b/modules/bar/components/workspaces/Workspace.qml	2026-12-27 17:31:59.056608445 +0700
+@@ -21,6 +21,7 @@
+     required property int ws
+     required property HyprlandMonitor monitor
+     readonly property Item windowsItem: windows // read by ActiveIndicator to draw the icons uncoloured
++    readonly property point windowsPos: Qt.point(layout.x + windows.x, layout.y + windows.y)
+     property bool isHorizontal: false
+     property int maxHorizontalWindowIcons: 0
+ 
+@@ -53,8 +54,9 @@
+         return Colours.layer(Colours.palette.m3outlineVariant, 2);
+     }
+ 
+-    readonly property real itemSize: Tokens.sizes.bar.innerWidth - Tokens.padding.small
+-    readonly property real windowIconSize: itemSize * 2 / 3
++    readonly property real itemSize: (isHorizontal ? WorkspaceSize.height : Tokens.sizes.bar.innerWidth) - Tokens.padding.small
++    readonly property real itemLength: isHorizontal ? Math.max(itemSize, WorkspaceSize.width) : itemSize
++    readonly property real windowIconSize: isHorizontal ? WorkspaceSize.icon * 4 / 3 : itemSize * 2 / 3
+     readonly property real horizontalWindowsWidth: shownWindowCount * windowIconSize
+     readonly property bool adding: isHorizontal ? AnimatedRepeater.adding : LazyListView.adding
+     readonly property bool removing: isHorizontal ? AnimatedRepeater.removing : LazyListView.removing
+@@ -84,7 +86,7 @@
+     width: isHorizontal ? (removing ? 0 : implicitWidth) : undefined
+     height: isHorizontal ? itemSize : undefined
+ 
+-    implicitWidth: isHorizontal && hasWindows ? Math.max(itemSize, horizontalWindowsWidth + Tokens.padding.extraSmall) : itemSize
++    implicitWidth: isHorizontal && hasWindows ? itemLength + (shownWindowCount - 1) * windowIconSize : itemLength
+     implicitHeight: isHorizontal ? itemSize : layout.implicitHeight
+ 
+     opacity: removing || adding ? 0 : 1
+@@ -233,7 +235,7 @@
+ 
+                 anchors.centerIn: parent
+                 asynchronous: true
+-                implicitSize: root.isHorizontal ? 16 : 14
++                implicitSize: root.isHorizontal ? WorkspaceSize.icon : 14
+                 source: Icons.getAppIcon(win.appClass, "application-x-executable")
+             }
+ 
+@@ -254,7 +256,8 @@
+     GridLayout {
+         id: layout
+ 
+-        anchors.fill: parent
++        anchors.fill: root.isHorizontal ? undefined : parent
++        anchors.centerIn: root.isHorizontal ? parent : undefined
+         columns: root.isHorizontal ? 2 : 1
+         columnSpacing: 0
+         rowSpacing: 0
+diff -urN a/modules/bar/components/workspaces/Workspaces.qml b/modules/bar/components/workspaces/Workspaces.qml
+--- a/modules/bar/components/workspaces/Workspaces.qml	2026-12-27 17:31:41.117088305 +0700
++++ b/modules/bar/components/workspaces/Workspaces.qml	2026-12-27 17:31:59.056384167 +0700
+@@ -8,6 +8,7 @@
+ import Caelestia.Config
+ import qs.components
+ import qs.services
++import qs.utils
+ 
+ ClipRect {
+     id: root
+@@ -52,7 +53,7 @@
+     }
+ 
+     implicitWidth: isHorizontal ? Math.max(0, Math.min(maxWidth, contentWidth)) : Tokens.sizes.bar.innerWidth
+-    implicitHeight: isHorizontal ? Tokens.sizes.bar.innerWidth : view.implicitHeight + Tokens.padding.extraSmall * 2
++    implicitHeight: isHorizontal ? WorkspaceSize.height : view.implicitHeight + Tokens.padding.extraSmall * 2
+ 
+     color: Colours.tPalette.m3surfaceContainer
+     radius: Tokens.rounding.full
+diff -urN a/utils/WorkspaceSize.qml b/utils/WorkspaceSize.qml
+--- a/utils/WorkspaceSize.qml	1970-01-01 08:00:00.000000000 +0800
++++ b/utils/WorkspaceSize.qml	2026-12-27 17:31:59.044209902 +0700
+@@ -0,0 +1,45 @@
++pragma Singleton
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++
++// Size in pixels of the workspaces in a horizontal bar, read live from ~/.config/caelestia/workspace-size.json:
++// height of the whole pill, width of one workspace and size of an app icon. The bar itself is 60 thick
++Singleton {
++    id: root
++
++    readonly property var defaults: ({
++            height: 48,
++            width: 56,
++            icon: 24
++        })
++    property var sizes: defaults
++
++    readonly property int height: Math.max(24, Math.min(sizes.height, 56))
++    readonly property int width: Math.max(16, Math.min(sizes.width, 120))
++    readonly property int icon: Math.max(8, Math.min(sizes.icon, height - 8))
++
++    function load(text: string): void {
++        const loaded = Object.assign({}, defaults);
++        try {
++            const custom = JSON.parse(text);
++            for (const key in loaded)
++                if (Number.isFinite(custom[key]))
++                    loaded[key] = custom[key];
++        } catch (e) {
++            console.warn("workspace-size.json is not valid JSON, using the default sizes:", e);
++        }
++        sizes = loaded;
++    }
++
++    FileView {
++        path: `${Paths.config}/workspace-size.json`
++        blockLoading: true
++        watchChanges: true
++        printErrors: false
++        onFileChanged: reload()
++        onLoaded: root.load(text())
++        onLoadFailed: root.sizes = root.defaults
++    }
++}

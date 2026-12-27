@@ -20,9 +20,10 @@
     # launcher-crash.patch: typing in the launcher no longer crashes the shell when the results change order
     # clock-calendar.patch: click the bar's clock for an analog clock and a calendar
     # horizontal-bar.patch: bar on any screen edge, named in ../bar-position. Adapted from
-    # github.com/caelestia-dots/shell/pull/2076 by alper-han; goes last, it builds on the patches before it
+    # github.com/caelestia-dots/shell/pull/2076 by alper-han; goes after those, it builds on them
+    # workspace-size.patch: bigger, longer workspaces in a horizontal bar (sizes in ../workspace-size.json)
     shell = (cli.inputs.caelestia-shell.packages.${system}.default.override {networkmanager = systemNmcli;}).overrideAttrs (old: {
-      patches = (old.patches or []) ++ [./switcher.patch ./clipboard.patch ./bar-app-icons-only.patch ./hover-delay.patch ./clock-calendar.patch ./launcher-crash.patch ./host-env.patch ./horizontal-bar.patch];
+      patches = (old.patches or []) ++ [./switcher.patch ./clipboard.patch ./bar-app-icons-only.patch ./hover-delay.patch ./clock-calendar.patch ./launcher-crash.patch ./host-env.patch ./horizontal-bar.patch ./workspace-size.patch];
     });
   in {
     packages.${system} = {
