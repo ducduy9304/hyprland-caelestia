@@ -17,8 +17,9 @@
     # switcher.patch: Alt + Tab popup with window previews. clipboard.patch: Super + V popup with image previews
     # (data from ~/.local/bin/clipboard). bar-app-icons-only.patch: each window's own app icon in the bar
     # hover-delay.patch: edge panels and bar menus open after a rest or a click (times in ../hover-delay.json)
+    # clock-calendar.patch: click the bar's clock for an analog clock and a calendar
     shell = (cli.inputs.caelestia-shell.packages.${system}.default.override {networkmanager = systemNmcli;}).overrideAttrs (old: {
-      patches = (old.patches or []) ++ [./switcher.patch ./clipboard.patch ./bar-app-icons-only.patch ./hover-delay.patch ./host-env.patch];
+      patches = (old.patches or []) ++ [./switcher.patch ./clipboard.patch ./bar-app-icons-only.patch ./hover-delay.patch ./clock-calendar.patch ./host-env.patch];
     });
   in {
     packages.${system} = {
