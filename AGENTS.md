@@ -482,6 +482,7 @@ Every row here happened on the reference machine.
 | Ubuntu 24.04: the clipboard popup shows no images | cliphist 0.4.0 lists them as `binary data image/png`, not `[[ binary data ... ]]` | `bin/clipboard` accepts both forms |
 | Acer laptop: the volume bar keeps popping up, the CPU runs hot while idle and `wireplumber` uses most of a core | The jack reports a headset microphone on and off about 400 times a second with nothing plugged in, so WirePlumber keeps switching microphones | `~/.config/alsa-card-profile/mixer/paths/analog-input-headset-mic.conf` without `[Jack Headset Mic]`, then `systemctl --user restart wireplumber`. A wired headset's microphone has to be picked by hand in pavucontrol |
 | Ubuntu 24.04 + NVIDIA: X11 windows (OnlyOffice) vanish or flash while they change size | Ubuntu's Xwayland 23.2 has no explicit sync | `~/.local/bin/Xwayland` runs the Nix build (24.1) and falls back to Ubuntu's; log out and in |
+| `Quickshell has crashed` while typing in the launcher (`QQmlDelegateModelPrivate::itemsMoved` in the report) | Qt 6.12 crashes when a shown list moves entries, here when the search results change order | `nix/launcher-crash.patch` |
 
 ## Updating and rolling back
 

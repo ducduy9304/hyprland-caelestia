@@ -34,7 +34,7 @@ This repo holds my personal config, the scripts that fill the gaps, and a runboo
 | Screens | Laptop panel (144 Hz) is the main screen, Philips (165 Hz) sits above it |
 | GPU | `~/.config/caelestia/gpu` says `nvidia` or `intel`, read at login. With a blurred window the HDMI screen reached 62 fps on Intel and 165 on NVIDIA |
 
-The flake builds the shell with `switcher`, `clipboard`, `bar-app-icons-only`, `hover-delay`, `clock-calendar`, `host-env` and `horizontal-bar` (adapted from [caelestia-dots/shell#2076](https://github.com/caelestia-dots/shell/pull/2076) by alper-han, applied last); the other patches stay in the folder unused. Install swappy from the same flake: `nix profile add path:<repo>/home/.config/caelestia/nix#swappy`. The monitor names, touchpad name, PCI addresses and `/home/phonght` paths belong to this machine.
+The flake builds the shell with `switcher`, `clipboard`, `bar-app-icons-only`, `hover-delay`, `clock-calendar`, `launcher-crash`, `host-env` and `horizontal-bar` (adapted from [caelestia-dots/shell#2076](https://github.com/caelestia-dots/shell/pull/2076) by alper-han, applied last); the other patches stay in the folder unused. Install swappy from the same flake: `nix profile add path:<repo>/home/.config/caelestia/nix#swappy`. The monitor names, touchpad name, PCI addresses and `/home/phonght` paths belong to this machine.
 
 ## Set up another machine
 

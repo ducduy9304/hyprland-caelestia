@@ -1,0 +1,36 @@
+--- a/modules/launcher/AppList.qml	2026-12-27 16:09:07.135283099 +0700
++++ b/modules/launcher/AppList.qml	2026-12-27 16:09:07.142390653 +0700
+@@ -54,9 +54,31 @@
+         }
+     }
+ 
++    readonly property var results: resultsForText(displayText)
++
++    // Qt 6.12 crashes when a list moves entries it is showing, which typing did each time the results changed
++    // order. Then empty the list first, so entries are only ever removed and added
++    function showResults(): void {
++        const shown = resultModel.values;
++        let last = -1;
++        for (const item of results) {
++            const index = shown.indexOf(item);
++            if (index === -1)
++                continue;
++            if (index < last) {
++                resultModel.values = [];
++                break;
++            }
++            last = index;
++        }
++        resultModel.values = results;
++        currentIndex = 0;
++    }
++
++    onResultsChanged: showResults()
++
+     model: ScriptModel {
+-        values: root.resultsForText(root.displayText)
+-        onValuesChanged: root.currentIndex = 0
++        id: resultModel
+     }
+ 
+     spacing: Tokens.spacing.small
