@@ -24,7 +24,7 @@ This repo holds my personal config, the scripts that fill the gaps, and a runboo
 | `Super + V` | Clipboard history with image previews |
 | Bar | Along the bottom. `~/.config/caelestia/bar-position` says `bottom`, `top`, `left` or `right`, applied on save. Each window shows its own app icon. No window title; the clock sits in the middle, click it for an analog clock and a calendar |
 | Workspace size in the bar | `height` (the pill), `width` (one workspace) and `icon`, in pixels, in `~/.config/caelestia/workspace-size.json`, applied on save |
-| Edge panels, bar menus | Open after the pointer rests 0.5 seconds or on a click. Times in milliseconds are in `~/.config/caelestia/hover-delay.json`, applied on save |
+| Edge panels, bar menus | Open after the pointer rests 0.5 seconds or on a click. Bar menus close 0.3 seconds after it leaves (`close`). Times in milliseconds are in `~/.config/caelestia/hover-delay.json`, applied on save |
 | Speaker icon in the bar | Opens the audio panel: pick the output and input device, set the volume. On through `bar.statusIcons` in `shell.json` |
 | X11 apps such as OnlyOffice | `~/.local/bin/Xwayland` starts Xwayland 24.1 from Nix (`nix profile add ~/.config/caelestia/nix#xwayland`), else windows vanish for a moment while they change size on NVIDIA. Used from the next login. OnlyOffice windows are solid, so the wallpaper doesn't stain the pages |
 | `Super + F`, `Super + Alt + F` | Maximize with the bar visible, true fullscreen |
@@ -36,7 +36,7 @@ This repo holds my personal config, the scripts that fill the gaps, and a runboo
 | Screens | Laptop panel (144 Hz) is the main screen, Philips (165 Hz) sits above it |
 | GPU | `~/.config/caelestia/gpu` says `nvidia` or `intel`, read at login. With a blurred window the HDMI screen reached 62 fps on Intel and 165 on NVIDIA |
 
-The flake builds the shell with `switcher`, `clipboard`, `bar-app-icons-only`, `hover-delay`, `clock-calendar`, `launcher-crash`, `host-env`, `horizontal-bar` (adapted from [caelestia-dots/shell#2076](https://github.com/caelestia-dots/shell/pull/2076) by alper-han) and `workspace-size`, the last two applied last in that order; the other patches stay in the folder unused. Install swappy from the same flake: `nix profile add path:<repo>/home/.config/caelestia/nix#swappy`. The monitor names, touchpad name, PCI addresses and `/home/phonght` paths belong to this machine.
+The flake builds the shell with `switcher`, `clipboard`, `bar-app-icons-only`, `hover-delay`, `clock-calendar`, `launcher-crash`, `host-env`, `horizontal-bar` (adapted from [caelestia-dots/shell#2076](https://github.com/caelestia-dots/shell/pull/2076) by alper-han), `workspace-size` and `popout-grace`, the last three applied last in that order; the other patches stay in the folder unused. Install swappy from the same flake: `nix profile add path:<repo>/home/.config/caelestia/nix#swappy`. The monitor names, touchpad name, PCI addresses and `/home/phonght` paths belong to this machine.
 
 ## Set up another machine
 

@@ -1,0 +1,209 @@
+diff -urN a/modules/bar/Bar.qml b/modules/bar/Bar.qml
+--- a/modules/bar/Bar.qml	2026-12-27 17:54:23.162294172 +0700
++++ b/modules/bar/Bar.qml	2026-12-27 17:54:23.181102649 +0700
+@@ -76,6 +76,22 @@
+         return !!entry?.entryId && entry.entryId !== "activeWindow";
+     }
+ 
++    // Whether checkPopout(along) would show something, as opposed to a gap between icons
++    function hasPopoutAt(along: real): bool {
++        const ch = childAt(isHorizontal ? along : width / 2, isHorizontal ? height / 2 : along) as EntryWrapper;
++        if (ch?.entryId === "statusIcons") {
++            const items = (ch.item as StatusIcons).items;
++            const icon = items.childAt(isHorizontal ? mapToItem(items, along, 0).x : items.width / 2, isHorizontal ? items.height / 2 : mapToItem(items, 0, along).y);
++            return !!icon?.present;
++        }
++        if (ch?.entryId === "tray") {
++            const tray = ch.item as Tray;
++            const layout = tray.layout;
++            return !tray.expanded || !!layout?.childAt(isHorizontal ? mapToItem(layout, along, 0).x : layout.width / 2, isHorizontal ? layout.height / 2 : mapToItem(layout, 0, along).y);
++        }
++        return !!ch?.entryId;
++    }
++
+     function checkPopout(along: real): void {
+         const ch = childAt(isHorizontal ? along : width / 2, isHorizontal ? height / 2 : along) as EntryWrapper;
+ 
+diff -urN a/modules/bar/BarWrapper.qml b/modules/bar/BarWrapper.qml
+--- a/modules/bar/BarWrapper.qml	2026-12-27 17:54:23.162310484 +0700
++++ b/modules/bar/BarWrapper.qml	2026-12-27 17:54:23.181150510 +0700
+@@ -42,6 +42,10 @@
+         return (contentItem as Bar)?.hasNonTitleEntryAt(along) ?? false;
+     }
+ 
++    function hasPopoutAt(along: real): bool {
++        return (contentItem as Bar)?.hasPopoutAt(along) ?? false;
++    }
++
+     function checkPopout(along: real): void {
+         (contentItem as Bar)?.checkPopout(along);
+     }
+diff -urN a/modules/bar/popouts/ClipWrapper.qml b/modules/bar/popouts/ClipWrapper.qml
+--- a/modules/bar/popouts/ClipWrapper.qml	2026-12-27 17:54:23.162279547 +0700
++++ b/modules/bar/popouts/ClipWrapper.qml	2026-12-27 17:54:23.180894459 +0700
+@@ -18,6 +18,16 @@
+     readonly property alias content: content
+     property real offsetScale: content.isDetached || content.hasCurrent ? 0 : 1
+ 
++    // Where the popout ends up once its opening animation is done, in the parent's coordinates
++    readonly property rect finalRect: {
++        const w = content.nonAnimWidth;
++        const h = content.nonAnimHeight;
++        const along = (size, length) => Math.max(0, Math.min(content.currentCenter - borderThickness - length / 2, size - length));
++        if (isHorizontal)
++            return Qt.rect(along(parent.width, w), BarPosition.isBottom(position) ? parent.height - h : 0, w, h);
++        return Qt.rect(BarPosition.isRight(position) ? parent.width - w : 0, along(parent.height, h), w, h);
++    }
++
+     visible: width > 0 && height > 0
+     clip: true
+ 
+diff -urN a/modules/drawers/Interactions.qml b/modules/drawers/Interactions.qml
+--- a/modules/drawers/Interactions.qml	2026-12-27 17:54:23.163761237 +0700
++++ b/modules/drawers/Interactions.qml	2026-12-27 17:54:23.181324927 +0700
+@@ -32,7 +32,8 @@
+             dashboard: 500,
+             volume: 500,
+             utilities: 500,
+-            bar: 500
++            bar: 500,
++            close: 300 // how long the pointer may be off a bar menu before it closes
+         })
+     property var delays: defaultDelays
+     property real barRest
+@@ -55,6 +56,7 @@
+         osdTimer.stop();
+         utilitiesTimer.stop();
+         barTimer.stop();
++        switchTimer.stop();
+     }
+ 
+     function hoverOsd(inOsd: bool): void {
+@@ -124,7 +126,7 @@
+     }
+ 
+     function inPopouts(x: real, y: real): bool {
+-        const bounds = panels.popoutsRect;
++        const bounds = panels.popoutsHitRect;
+         if (!popouts.hasCurrent || bounds.width <= 0 || bounds.height <= 0)
+             return false;
+ 
+@@ -218,10 +220,7 @@
+             if (!utilitiesShortcutActive)
+                 screenState.utilities = false;
+ 
+-            if (!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) {
+-                popouts.hasCurrent = false;
+-                bar.closeTray();
+-            }
++            closeTimer.start();
+ 
+             if (Config.bar.showOnHover)
+                 bar.isHovered = false;
+@@ -395,9 +394,16 @@
+         if (inBar && (!inDashboard || y >= Math.max(Config.border.minThickness, borderThickness))) {
+             const along = BarPosition.isHorizontal(bar.position) ? x : y;
+             if (popouts.hasCurrent) {
+-                // One is already open: follow the pointer to the next icon without waiting
++                // One is already open: follow the pointer to the next icon almost at once, but not
++                // when it only brushes past that icon or a gap on its way to the open popout
+                 barTimer.stop();
+-                bar.checkPopout(along);
++                if (!bar.hasPopoutAt(along)) {
++                    switchTimer.stop();
++                    closeTimer.start();
++                } else {
++                    closeTimer.stop();
++                    switchTimer.start();
++                }
+             } else if (!barTimer.running || Math.abs(along - barRest) > 10) {
+                 barRest = along;
+                 barTimer.restart();
+@@ -406,10 +412,11 @@
+         }
+ 
+         barTimer.stop();
+-        if (!inDashboard && (!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inPopouts(x, y)) {
+-            popouts.hasCurrent = false;
+-            bar.closeTray();
+-        }
++        switchTimer.stop();
++        if (inPopouts(x, y))
++            closeTimer.stop();
++        else if (!inDashboard)
++            closeTimer.start();
+     }
+ 
+     FileView {
+@@ -463,6 +470,36 @@
+         }
+     }
+ 
++    Timer {
++        id: switchTimer
++
++        interval: 100
++        onTriggered: {
++            const along = BarPosition.isHorizontal(root.bar.position) ? root.mouseX : root.mouseY;
++            if (root.containsMouse && !root.fullscreen && !root.popouts.isDetached && root.popouts.hasCurrent && root.inBarEdge(root.mouseX, root.mouseY) && root.bar.hasPopoutAt(along))
++                root.bar.checkPopout(along);
++        }
++    }
++
++    Timer {
++        id: closeTimer
++
++        interval: root.delays.close
++        onTriggered: {
++            if (root.popouts.isDetached)
++                return;
++            if (root.containsMouse) {
++                const along = BarPosition.isHorizontal(root.bar.position) ? root.mouseX : root.mouseY;
++                if (root.inPopouts(root.mouseX, root.mouseY) || (root.inBarEdge(root.mouseX, root.mouseY) && root.bar.hasPopoutAt(along)))
++                    return;
++            }
++            if (!root.popouts.currentName.startsWith("traymenu") || ((root.popouts.current as StackView)?.depth ?? 0) <= 1) {
++                root.popouts.hasCurrent = false;
++                root.bar.closeTray();
++            }
++        }
++    }
++
+     // Monitor individual visibility changes
+     Connections {
+         function onLauncherChanged() {
+diff -urN a/modules/drawers/Panels.qml b/modules/drawers/Panels.qml
+--- a/modules/drawers/Panels.qml	2026-12-27 17:54:23.163796650 +0700
++++ b/modules/drawers/Panels.qml	2026-12-27 17:54:23.180990130 +0700
+@@ -46,6 +46,19 @@
+     readonly property rect utilitiesRect: exposedRect(utilities)
+     readonly property rect sidebarRect: exposedRect(sidebar)
+     readonly property rect popoutsRect: exposedRect(popoutsWrapper)
++    // Takes the pointer over the whole popout as soon as it starts to open: a quick hand gets there before the animation does
++    readonly property rect popoutsHitRect: {
++        const shown = popoutsRect;
++        if (!popouts.hasCurrent || popouts.isDetached)
++            return shown;
++        const end = popoutsWrapper.finalRect;
++        const full = Qt.rect(x + end.x, y + end.y, end.width, end.height);
++        if (shown.width <= 0 || shown.height <= 0)
++            return full;
++        const left = Math.min(shown.x, full.x);
++        const top = Math.min(shown.y, full.y);
++        return Qt.rect(left, top, Math.max(shown.x + shown.width, full.x + full.width) - left, Math.max(shown.y + shown.height, full.y + full.height) - top);
++    }
+     readonly property rect osdRect: exposedRect(osd)
+     readonly property rect sessionRect: exposedRect(session)
+     readonly property rect notificationsRect: exposedRect(notifications)
+diff -urN a/modules/drawers/Regions.qml b/modules/drawers/Regions.qml
+--- a/modules/drawers/Regions.qml	2026-12-27 17:54:23.163722166 +0700
++++ b/modules/drawers/Regions.qml	2026-12-27 17:54:23.181055495 +0700
+@@ -56,7 +56,7 @@
+     }
+ 
+     R {
+-        bounds: root.panels.popoutsRect
++        bounds: root.panels.popoutsHitRect
+     }
+ 
+     component R: Region {

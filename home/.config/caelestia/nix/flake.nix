@@ -22,8 +22,9 @@
     # horizontal-bar.patch: bar on any screen edge, named in ../bar-position. Adapted from
     # github.com/caelestia-dots/shell/pull/2076 by alper-han; goes after those, it builds on them
     # workspace-size.patch: bigger, longer workspaces in a horizontal bar (sizes in ../workspace-size.json)
+    # popout-grace.patch: bar menus don't close when the pointer reaches them before they finish opening
     shell = (cli.inputs.caelestia-shell.packages.${system}.default.override {networkmanager = systemNmcli;}).overrideAttrs (old: {
-      patches = (old.patches or []) ++ [./switcher.patch ./clipboard.patch ./bar-app-icons-only.patch ./hover-delay.patch ./clock-calendar.patch ./launcher-crash.patch ./host-env.patch ./horizontal-bar.patch ./workspace-size.patch];
+      patches = (old.patches or []) ++ [./switcher.patch ./clipboard.patch ./bar-app-icons-only.patch ./hover-delay.patch ./clock-calendar.patch ./launcher-crash.patch ./host-env.patch ./horizontal-bar.patch ./workspace-size.patch ./popout-grace.patch];
     });
   in {
     packages.${system} = {
