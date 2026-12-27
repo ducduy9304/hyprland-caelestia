@@ -24,6 +24,7 @@ This repo holds my personal config, the scripts that fill the gaps, and a runboo
 | `Super + V` | Clipboard history with image previews |
 | Bar | Along the bottom. `~/.config/caelestia/bar-position` says `bottom`, `top`, `left` or `right`, applied on save. Each window shows its own app icon. No window title; the clock sits in the middle, click it for an analog clock and a calendar |
 | Edge panels, bar menus | Open after the pointer rests 0.5 seconds or on a click. Times in milliseconds are in `~/.config/caelestia/hover-delay.json`, applied on save |
+| X11 apps such as OnlyOffice | `~/.local/bin/Xwayland` starts Xwayland 24.1 from Nix (`nix profile add ~/.config/caelestia/nix#xwayland`), else windows vanish for a moment while they change size on NVIDIA. Used from the next login. OnlyOffice windows are solid, so the wallpaper doesn't stain the pages |
 | `Super + F`, `Super + Alt + F` | Maximize with the bar visible, true fullscreen |
 | `Super + J`, `Super + K` | Previous, next workspace |
 | `Super + Shift + S` | Screenshot: drag a region or click for the whole screen, click the notification to draw on it |

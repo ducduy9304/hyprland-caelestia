@@ -95,6 +95,9 @@ hl.on("input.keyboard.key", function(key, _time, pressed)
     end
 end)
 
+-- Solid OnlyOffice: at the default 95 % opacity the wallpaper stains the white pages
+hl.window_rule({ match = { class = "ONLYOFFICE" }, opacity = "1 override" })
+
 -- Emergency exit to the login screen, works even if Caelestia is broken
 hl.bind("CTRL + SUPER + SHIFT + Escape", hl.dsp.exit())
 

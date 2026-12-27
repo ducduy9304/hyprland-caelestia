@@ -1,0 +1,14 @@
+#!/bin/sh
+# Hyprland starts this instead of Ubuntu's Xwayland 23.2, which has no explicit sync: on NVIDIA, windows of
+# X11 apps such as OnlyOffice flashed wrong pictures while they changed size. Falls back to Ubuntu's version
+# when the Nix one or the matching NVIDIA libraries (install-nixgl-nvidia) are missing
+new="$HOME/.nix-profile/bin/Xwayland"
+gl="$HOME/.nix-profile/bin/nixGLNvidia-$(cat /sys/module/nvidia/version 2>/dev/null)"
+if [ -x "$new" ] && [ -x "$gl" ]; then
+    driver=$(grep -om1 '/nix/store/[^/]*nvidia-x11[^/]*' "$gl")
+    if [ -d "$driver/lib/gbm" ]; then
+        export GBM_BACKENDS_PATH="$driver/lib/gbm"
+        exec "$gl" "$new" "$@"
+    fi
+fi
+exec /usr/bin/Xwayland "$@"

@@ -27,6 +27,7 @@
     packages.${system} = {
       default = cli.packages.${system}.with-shell.override {caelestia-shell = shell;};
       swappy = pkgs.swappy; # screenshot editor, not in Ubuntu 24.04
+      xwayland = pkgs.xwayland; # Ubuntu 24.04's has no explicit sync; started by ~/.local/bin/Xwayland
     };
   };
 }
