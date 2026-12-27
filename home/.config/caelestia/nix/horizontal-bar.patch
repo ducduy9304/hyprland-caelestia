@@ -1,0 +1,4283 @@
+--- a/modules/background/Background.qml
++++ b/modules/background/Background.qml
+@@ -7,6 +7,7 @@
+ import qs.components
+ import qs.components.containers
+ import qs.services
++import qs.utils
+ 
+ Variants {
+     model: Screens.screens.filter(s => GlobalConfig.forScreen(s.name).background.enabled)
+@@ -60,12 +61,17 @@
+         Loader {
+             id: clockLoader
+ 
++            readonly property string barPos: BarPosition.current
++            readonly property int barThickness: Tokens.sizes.bar.innerWidth + Math.max(Tokens.padding.small, Config.border.thickness)
++
+             asynchronous: true
+             active: Config.background.desktopClock.enabled
+ 
+             anchors.margins: Tokens.padding.extraLargeIncreased
+-            anchors.leftMargin: Tokens.padding.extraLargeIncreased + Tokens.sizes.bar.innerWidth + Math.max(Tokens.padding.small, Config.border.thickness)
+-
++            anchors.leftMargin: Tokens.padding.extraLargeIncreased + (barPos === "left" ? barThickness : 0)
++            anchors.rightMargin: Tokens.padding.extraLargeIncreased + (barPos === "right" ? barThickness : 0)
++            anchors.topMargin: Tokens.padding.extraLargeIncreased + (barPos === "top" ? barThickness : 0)
++            anchors.bottomMargin: Tokens.padding.extraLargeIncreased + (barPos === "bottom" ? barThickness : 0)
+             state: Config.background.desktopClock.position
+             states: [
+                 State {
+--- a/modules/background/Visualiser.qml
++++ b/modules/background/Visualiser.qml
+@@ -8,6 +8,7 @@
+ import Caelestia.Services
+ import qs.components
+ import qs.services
++import qs.utils
+ 
+ Item {
+     id: root
+@@ -58,9 +59,14 @@
+                 VisualiserBars {
+                     id: bars
+ 
++                    readonly property string barPos: BarPosition.current
++                    readonly property int barZone: ShellState.componentsFor(root.screen)?.bar?.exclusiveZone ?? 0
++
+                     anchors.fill: parent
+-                    anchors.margins: Config.border.thickness
+-                    anchors.leftMargin: (ShellState.componentsFor(root.screen)?.bar?.exclusiveZone ?? 0) + Tokens.spacing.small * Config.background.visualiser.spacing
++                    anchors.leftMargin: barPos === "left" ? barZone + Tokens.spacing.small * Config.background.visualiser.spacing : Config.border.thickness
++                    anchors.rightMargin: barPos === "right" ? barZone + Tokens.spacing.small * Config.background.visualiser.spacing : Config.border.thickness
++                    anchors.topMargin: barPos === "top" ? barZone + Tokens.spacing.small * Config.background.visualiser.spacing : Config.border.thickness
++                    anchors.bottomMargin: barPos === "bottom" ? barZone + Tokens.spacing.small * Config.background.visualiser.spacing : Config.border.thickness
+ 
+                     values: Audio.cava.values
+                     primaryColor: Qt.alpha(Colours.palette.m3primary, 0.7)
+@@ -72,6 +78,18 @@
+                     Behavior on anchors.leftMargin {
+                         Anim {}
+                     }
++
++                    Behavior on anchors.rightMargin {
++                        Anim {}
++                    }
++
++                    Behavior on anchors.topMargin {
++                        Anim {}
++                    }
++
++                    Behavior on anchors.bottomMargin {
++                        Anim {}
++                    }
+                 }
+ 
+                 FrameAnimation {
+--- a/modules/bar/Bar.qml
++++ b/modules/bar/Bar.qml
+@@ -10,14 +10,33 @@
+ import qs.services
+ import qs.modules.bar.popouts as BarPopouts
+ 
+-ColumnLayout {
++GridLayout {
+     id: root
+ 
+     required property ShellScreen screen
+     required property ScreenState screenState
+     required property BarPopouts.Wrapper popouts
+     required property bool fullscreen
+-    readonly property int vPadding: Tokens.padding.large
++    required property bool isHorizontal
++    required property rect dashboardHitRect
++    readonly property int axisPadding: Tokens.padding.large
++    readonly property int entryCount: repeater.count
++    readonly property var enabledEntries: Config.bar.entries.values.filter(e => e.enabled)
++    readonly property int firstSpacerIndex: enabledEntries.findIndex(e => e.id === "spacer")
++
++    readonly property real workspaceWidth: {
++        if (!isHorizontal)
++            return 0;
++        let reserved = axisPadding * 2 + columnSpacing * Math.max(0, entryCount - 1);
++        for (const child of children) {
++            const entry = child as EntryWrapper;
++            if (!entry || entry.entryId === "workspaces")
++                continue;
++            const item = entry.item;
++            reserved += entry.entryId === "activeWindow" ? (item as ActiveWindow).minimumAlong : ((item as Tray)?.nonAnimAlong ?? item.implicitWidth);
++        }
++        return Math.max(0, width - reserved);
++    }
+ 
+     function closeTray(): void {
+         if (!Config.bar.tray.compact)
+@@ -30,69 +49,110 @@
+         }
+     }
+ 
+-    function checkPopout(y: real): void {
+-        const ch = childAt(width / 2, y) as EntryWrapper;
++    function activeWindowContains(item: Item, x: real): bool {
++        if (x < 0 || x >= item.width)
++            return false;
++        if (!isHorizontal || dashboardHitRect.width <= 0)
++            return true;
++        const position = item.mapToItem(null, x, 0).x;
++        return position < dashboardHitRect.x || position >= dashboardHitRect.x + dashboardHitRect.width;
++    }
++
++    function activeWindowCenter(item: Item): real {
++        if (!isHorizontal)
++            return item.mapToItem(root, 0, item.implicitHeight / 2).y;
++        if (dashboardHitRect.width <= 0)
++            return item.mapToItem(root, item.width / 2, 0).x;
++        const start = item.mapToItem(null, 0, 0).x;
++        const leftWidth = Math.max(0, Math.min(item.width, dashboardHitRect.x - start));
++        const rightWidth = Math.max(0, Math.min(item.width, start + item.width - dashboardHitRect.x - dashboardHitRect.width));
++        // Anchor to an owned interval even when the dashboard splits the title.
++        const center = leftWidth >= rightWidth ? leftWidth / 2 : item.width - rightWidth / 2;
++        return item.mapToItem(root, center, 0).x;
++    }
++
++    function hasNonTitleEntryAt(along: real): bool {
++        const entry = childAt(isHorizontal ? along : width / 2, isHorizontal ? height / 2 : along) as EntryWrapper;
++        return !!entry?.entryId && entry.entryId !== "activeWindow";
++    }
++
++    function checkPopout(along: real): void {
++        const ch = childAt(isHorizontal ? along : width / 2, isHorizontal ? height / 2 : along) as EntryWrapper;
+ 
+         if (ch?.entryId !== "tray")
+             closeTray();
+ 
+-        if (!ch) {
++        if (!ch?.entryId) {
+             popouts.hasCurrent = false;
+             return;
+         }
+ 
+         const id = ch.entryId;
+-        const top = ch.y;
+ 
+-        if (id === "statusIcons" && Config.bar.popouts.statusIcons) {
++        if (id === "statusIcons") {
+             const items = (ch.item as StatusIcons).items;
+-            const icon = items.childAt(items.width / 2, mapToItem(items, 0, y).y);
+-            if (icon) {
++            const icon = items.childAt(isHorizontal ? mapToItem(items, along, 0).x : items.width / 2, isHorizontal ? items.height / 2 : mapToItem(items, 0, along).y);
++
++            if (icon?.present) {
+                 popouts.currentName = icon.name;
+-                popouts.currentCenter = Qt.binding(() => icon.mapToItem(root, 0, icon.implicitHeight / 2).y);
+-                popouts.hasCurrent = true;
++                popouts.currentCenter = Qt.binding(() => isHorizontal ? icon.mapToItem(root, icon.implicitWidth / 2, 0).x : icon.mapToItem(root, 0, icon.implicitHeight / 2).y);
++                popouts.hasCurrent = Config.bar.popouts.statusIcons;
++            } else {
++                popouts.hasCurrent = false;
+             }
+-        } else if (id === "tray" && Config.bar.popouts.tray) {
++        } else if (id === "tray") {
+             const tray = ch.item as Tray;
+-            if (!Config.bar.tray.compact || (tray.expanded && !tray.expandIcon.contains(mapToItem(tray.expandIcon, tray.implicitWidth / 2, y)))) {
+-                const index = Math.floor(((y - top - tray.padding * 2 + tray.spacing) / tray.layout.implicitHeight) * tray.items.count);
+-                const trayItem = tray.items.itemAt(index);
+-                if (trayItem) {
+-                    popouts.currentName = `traymenu${index}`;
+-                    popouts.currentCenter = Qt.binding(() => trayItem.mapToItem(root, 0, trayItem.implicitHeight / 2).y);
+-                    popouts.hasCurrent = true;
+-                } else {
+-                    popouts.hasCurrent = false;
+-                }
++            tray.expanded = true;
++            const layout = tray.layout;
++            const item = layout ? layout.childAt(isHorizontal ? mapToItem(layout, along, 0).x : layout.width / 2, isHorizontal ? layout.height / 2 : mapToItem(layout, 0, along).y) as TrayItem : null;
++
++            if (item?.modelData) {
++                popouts.currentName = `traymenu${item.index}`;
++                popouts.currentCenter = Qt.binding(() => isHorizontal ? item.mapToItem(root, item.width / 2, 0).x : item.mapToItem(root, 0, item.height / 2).y);
++                popouts.hasCurrent = Config.bar.popouts.tray;
+             } else {
+                 popouts.hasCurrent = false;
+-                tray.expanded = true;
+             }
+-        } else if (id === "activeWindow" && Config.bar.popouts.activeWindow && Config.bar.activeWindow.showOnHover) {
++        } else if (id === "activeWindow") {
++            const item = ch.item as Item;
++            if (item && isHorizontal && !activeWindowContains(item, mapToItem(item, along, 0).x)) {
++                if (popouts.currentName === "activewindow")
++                    popouts.hasCurrent = false;
++                return;
++            }
++            const alreadyOpen = popouts.hasCurrent && popouts.currentName === "activewindow";
++            popouts.currentName = "activewindow";
++            popouts.currentCenter = item ? activeWindowCenter(item) : 0;
++            popouts.hasCurrent = Config.bar.popouts.activeWindow && (Config.bar.activeWindow.showOnHover || alreadyOpen);
++        } else if (id === "clock") {
++            // Opened by clicking the clock: keep it, but close any other popout
++            if (popouts.currentName !== "clock")
++                popouts.hasCurrent = false;
++        } else {
++            const item = ch.item as Item;
+             popouts.currentName = id.toLowerCase();
+-            popouts.currentCenter = (ch.item as Item).mapToItem(root, 0, (ch.item as Item).implicitHeight / 2).y ?? 0;
+-            popouts.hasCurrent = true;
++            popouts.currentCenter = isHorizontal ? (item ? item.mapToItem(root, item.implicitWidth / 2, 0).x : 0) : (item ? item.mapToItem(root, 0, item.implicitHeight / 2).y : 0);
++            popouts.hasCurrent = Config.bar.popouts[id] ?? false;
+         }
+     }
+ 
+-    function handleWheel(y: real, angleDelta: point): void {
+-        const ch = childAt(width / 2, y) as EntryWrapper;
++    function handleWheel(along: real, angleDelta: point): void {
++        const ch = childAt(isHorizontal ? along : width / 2, isHorizontal ? height / 2 : along) as EntryWrapper;
+         if (ch?.entryId === "workspaces" && Config.bar.scrollActions.workspaces) {
+-            // Workspace scroll
+             const mon = Hypr.monitorFor(screen);
+             const specialWs = mon?.lastIpcObject.specialWorkspace.name;
+             if (specialWs?.length > 0)
+                 Hypr.dispatch(Hypr.usingLua ? `hl.dsp.workspace.toggle_special("${specialWs.slice(8)}")` : `togglespecialworkspace ${specialWs.slice(8)}`);
+             else if (angleDelta.y < 0 || mon.activeWorkspace?.id > 1)
+                 Hypr.dispatch(Hypr.usingLua ? `hl.dsp.focus({ workspace = "r${angleDelta.y > 0 ? "-" : "+"}1" })` : `workspace r${angleDelta.y > 0 ? "-" : "+"}1`);
+-        } else if (y < screen.height / 2 && Config.bar.scrollActions.volume) {
+-            // Volume scroll on top half
++        } else if (along < (isHorizontal ? screen.width : screen.height) / 2 && Config.bar.scrollActions.volume) {
++            // Volume scroll on first half of the bar
+             if (angleDelta.y > 0)
+                 Audio.incrementVolume();
+             else if (angleDelta.y < 0)
+                 Audio.decrementVolume();
+         } else if (Config.bar.scrollActions.brightness) {
+-            // Brightness scroll on bottom half
++            // Brightness scroll on second half of the bar
+             const monitor = Brightness.getMonitorForScreen(screen);
+             if (angleDelta.y > 0)
+                 monitor.setBrightness(monitor.brightness + GlobalConfig.services.brightnessIncrement);
+@@ -101,13 +161,21 @@
+         }
+     }
+ 
+-    spacing: Tokens.spacing.medium
++    rows: isHorizontal ? 1 : -1
++    columns: isHorizontal ? -1 : 1
++    rowSpacing: isHorizontal ? 0 : Tokens.spacing.medium
++    columnSpacing: isHorizontal ? Tokens.spacing.medium : 0
+ 
+     Repeater {
+         id: repeater
+ 
++        property int revision // itemAt() is not reactive, so bindings on it read this too
++
++        onItemAdded: revision++
++        onItemRemoved: revision++
++
+         model: ScriptModel {
+-            values: root.Config.bar.entries.values.filter(e => e.enabled)
++            values: root.enabledEntries
+         }
+ 
+         DelegateChooser {
+@@ -115,8 +183,16 @@
+ 
+             DelegateChoice {
+                 roleValue: "spacer"
+-                delegate: EntryWrapper {
+-                    Layout.fillHeight: true
++                delegate: Item {
++                    required property int index
++                    readonly property bool isFirstSpacer: index === root.firstSpacerIndex
++                    // Without a window title to fill the bar, size the first spacer so the entry after it is centred on the screen
++                    readonly property bool centresNext: root.isHorizontal && isFirstSpacer && !root.enabledEntries.some(e => e.id === "activeWindow")
++                    readonly property Item next: centresNext && repeater.revision >= 0 ? repeater.itemAt(index + 1) : null
++
++                    Layout.fillWidth: root.isHorizontal && !isFirstSpacer
++                    Layout.preferredWidth: next ? Math.max(0, Math.round((root.width - next.implicitWidth) / 2 - x - root.columnSpacing)) : -1
++                    Layout.fillHeight: !root.isHorizontal
+                 }
+             }
+             DelegateChoice {
+@@ -134,6 +210,8 @@
+                         objectName: "taskbarWorkspaces"
+                         screen: root.screen
+                         fullscreen: root.fullscreen
++                        isHorizontal: root.isHorizontal
++                        maxWidth: root.workspaceWidth
+                     }
+                 }
+             }
+@@ -143,7 +221,7 @@
+                     ActiveWindow {
+                         objectName: "taskbarActiveWindow"
+                         bar: root
+-                        monitor: Brightness.getMonitorForScreen(root.screen)
++                        isHorizontal: root.isHorizontal
+                     }
+                 }
+             }
+@@ -152,6 +230,7 @@
+                 delegate: EntryWrapper {
+                     Tray {
+                         objectName: "taskbarTray"
++                        isHorizontal: root.isHorizontal
+                     }
+                 }
+             }
+@@ -161,6 +240,7 @@
+                     Clock {
+                         objectName: "taskbarClock"
+                         bar: root
++                        isHorizontal: root.isHorizontal
+                     }
+                 }
+             }
+@@ -169,6 +249,7 @@
+                 delegate: EntryWrapper {
+                     StatusIcons {
+                         objectName: "taskbarStatusIcons"
++                        isHorizontal: root.isHorizontal
+                     }
+                 }
+             }
+@@ -190,9 +271,11 @@
+         default property Item item
+         readonly property string entryId: modelData.id
+ 
+-        Layout.topMargin: index === 0 ? root.vPadding : 0
+-        Layout.bottomMargin: index === repeater.count - 1 ? root.vPadding : 0
+-        Layout.alignment: Qt.AlignHCenter
++        Layout.alignment: root.isHorizontal ? Qt.AlignVCenter : Qt.AlignHCenter
++        Layout.leftMargin: root.isHorizontal && index === 0 ? root.axisPadding : 0
++        Layout.rightMargin: root.isHorizontal && index === repeater.count - 1 ? root.axisPadding : 0
++        Layout.topMargin: !root.isHorizontal && index === 0 ? root.axisPadding : 0
++        Layout.bottomMargin: !root.isHorizontal && index === repeater.count - 1 ? root.axisPadding : 0
+ 
+         implicitWidth: item?.implicitWidth ?? 0
+         implicitHeight: item?.implicitHeight ?? 0
+--- a/modules/bar/BarWrapper.qml
++++ b/modules/bar/BarWrapper.qml
+@@ -14,38 +14,63 @@
+     required property ScreenState screenState
+     required property BarPopouts.Wrapper popouts
+     required property bool fullscreen
++    required property rect dashboardHitRect
+ 
+     readonly property bool disabled: Strings.testRegexList(Config.bar.excludedScreens, screen.name)
++    readonly property string position: BarPosition.current
++    readonly property bool isHorizontal: BarPosition.isHorizontal(position)
+ 
+-    readonly property int clampedWidth: Math.max(Config.border.minThickness, implicitWidth)
+     readonly property int padding: Math.max(Tokens.padding.small, Config.border.thickness)
+-    readonly property int contentWidth: Tokens.sizes.bar.innerWidth + padding * 2
+-    readonly property int exclusiveZone: !disabled && (Config.bar.persistent || screenState.bar) ? contentWidth : Config.border.thickness
++    readonly property int thickness: Tokens.sizes.bar.innerWidth + padding * 2
++
++    readonly property int contentWidth: isHorizontal ? screen.width : thickness
++    readonly property int contentHeight: isHorizontal ? thickness : screen.height
++
++    readonly property int clampedWidth: isHorizontal ? screen.width : Math.max(Config.border.minThickness, implicitWidth)
++    readonly property int clampedHeight: isHorizontal ? Math.max(Config.border.minThickness, implicitHeight) : screen.height
++
++    readonly property int exclusiveZone: !disabled && (Config.bar.persistent || screenState.bar) ? thickness : Config.border.thickness
+     readonly property bool shouldBeVisible: !fullscreen && !disabled && (Config.bar.persistent || screenState.bar || isHovered)
+     property bool isHovered
++    readonly property Item contentItem: (isHorizontal ? horizontalContent.item : verticalContent.item) as Item
+ 
+     function closeTray(): void {
+-        (content.item as Bar)?.closeTray();
++        (contentItem as Bar)?.closeTray();
+     }
+ 
+-    function checkPopout(y: real): void {
+-        (content.item as Bar)?.checkPopout(y);
++    function hasNonTitleEntryAt(along: real): bool {
++        return (contentItem as Bar)?.hasNonTitleEntryAt(along) ?? false;
+     }
+ 
+-    function handleWheel(y: real, angleDelta: point): void {
+-        (content.item as Bar)?.handleWheel(y, angleDelta);
++    function checkPopout(along: real): void {
++        (contentItem as Bar)?.checkPopout(along);
++    }
++
++    function handleWheel(along: real, angleDelta: point): void {
++        (contentItem as Bar)?.handleWheel(along, angleDelta);
+     }
+ 
+     clip: true
+-    visible: width > Config.border.thickness
+-    implicitWidth: fullscreen ? 0 : Config.border.thickness
++    visible: (isHorizontal ? height : width) > Config.border.thickness
++
++    width: isHorizontal ? screen.width : implicitWidth
++    height: isHorizontal ? implicitHeight : screen.height
++
++    implicitWidth: fullscreen ? 0 : (isHorizontal ? screen.width : Config.border.thickness)
++    implicitHeight: fullscreen ? 0 : (isHorizontal ? Config.border.thickness : screen.height)
++
++    onIsHorizontalChanged: {
++        if (popouts && !popouts.isDetached)
++            popouts.hasCurrent = false;
++    }
+ 
+     states: State {
+         name: "visible"
+         when: root.shouldBeVisible
+ 
+         PropertyChanges {
+-            root.implicitWidth: root.contentWidth
++            root.implicitWidth: root.isHorizontal ? root.screen.width : root.contentWidth
++            root.implicitHeight: root.isHorizontal ? root.contentHeight : root.screen.height
+         }
+     }
+ 
+@@ -56,7 +81,7 @@
+ 
+             Anim {
+                 target: root
+-                property: "implicitWidth"
++                properties: "implicitWidth,implicitHeight"
+             }
+         },
+         Transition {
+@@ -65,27 +90,41 @@
+ 
+             Anim {
+                 target: root
+-                property: "implicitWidth"
++                properties: "implicitWidth,implicitHeight"
+                 type: Anim.Emphasized
+             }
+         }
+     ]
+ 
++    // Keep separate layout instances so an axis switch starts with fresh geometry.
+     Loader {
+-        id: content
++        id: horizontalContent
++
++        anchors.fill: parent
++        active: root.shouldBeVisible && root.isHorizontal
++        sourceComponent: barContent
++    }
+ 
+-        anchors.top: parent.top
+-        anchors.bottom: parent.bottom
+-        anchors.right: parent.right
++    Loader {
++        id: verticalContent
++
++        anchors.fill: parent
++        active: root.shouldBeVisible && !root.isHorizontal
++        sourceComponent: barContent
++    }
+ 
+-        active: root.shouldBeVisible
++    Component {
++        id: barContent
+ 
+-        sourceComponent: Bar {
+-            width: root.contentWidth
++        Bar {
++            isHorizontal: root.isHorizontal
++            width: root.width
++            height: root.height
+             screen: root.screen
+             screenState: root.screenState
+             popouts: root.popouts
+             fullscreen: root.fullscreen
++            dashboardHitRect: root.dashboardHitRect
+         }
+     }
+ }
+--- a/modules/bar/components/ActiveWindow.qml
++++ b/modules/bar/components/ActiveWindow.qml
+@@ -11,7 +11,7 @@
+     id: root
+ 
+     required property var bar
+-    required property Brightness.Monitor monitor
++    property bool isHorizontal: false
+     property color colour: Colours.palette.m3primary
+ 
+     readonly property string windowTitle: {
+@@ -19,7 +19,6 @@
+         if (!title)
+             return Tr.trCtx("Desktop", "shown when no window is focused");
+         if (Config.bar.activeWindow.compact) {
+-            // " - " (standard hyphen), " — " (em dash), " – " (en dash)
+             const parts = title.split(/\s+[\-\u2013\u2014]\s+/);
+             if (parts.length > 1)
+                 return parts[parts.length - 1].trim();
+@@ -27,38 +26,52 @@
+         return title;
+     }
+ 
+-    readonly property int maxHeight: {
+-        const otherModules = bar.children.filter(c => c.entryId && c.item !== this && c.entryId !== "spacer");
+-        const otherHeight = otherModules.reduce((acc, curr) => acc + (curr.item.nonAnimHeight ?? curr.height), 0);
+-        // Length - 2 cause repeater counts as a child
+-        return bar.height - otherHeight - bar.spacing * (bar.children.length - 1) - bar.vPadding * 2;
++    readonly property real minimumAlong: (isHorizontal ? icon.implicitWidth : icon.implicitHeight) + Tokens.spacing.small
++    readonly property real maxAlong: {
++        let otherAlong = 0;
++        for (const child of bar.children) {
++            if (child.entryId && child.item !== this && child.entryId !== "spacer")
++                otherAlong += child.item.nonAnimAlong ?? (isHorizontal ? child.item.implicitWidth : child.item.implicitHeight);
++        }
++        const totalAlong = isHorizontal ? bar.width : bar.height;
++        const spacing = isHorizontal ? bar.columnSpacing : bar.rowSpacing;
++        return Math.max(0, totalAlong - otherAlong - spacing * Math.max(0, bar.entryCount - 1) - bar.axisPadding * 2);
+     }
+     property Title current: text1
+ 
+     clip: true
+-    implicitWidth: Math.max(icon.implicitWidth, current.implicitHeight)
+-    implicitHeight: icon.implicitHeight + current.implicitWidth + current.anchors.topMargin
++    implicitWidth: isHorizontal ? (icon.implicitWidth + current.implicitWidth + (current.text.length > 0 ? Tokens.spacing.small : 0)) : Math.max(icon.implicitWidth, current.implicitHeight)
++    implicitHeight: isHorizontal ? Math.max(icon.implicitHeight, current.implicitHeight) : (icon.implicitHeight + current.implicitWidth + current.anchors.topMargin)
+ 
+     Loader {
+         asynchronous: true
+-        anchors.fill: parent
+-        active: !Config.bar.activeWindow.showOnHover
++        width: root.width
++        height: parent.height
++        active: Config.bar.popouts.activeWindow && !Config.bar.activeWindow.showOnHover
+ 
+         sourceComponent: MouseArea {
+             cursorShape: Qt.PointingHandCursor
+             hoverEnabled: true
++            containmentMask: QtObject {
++                function contains(point: point): bool {
++                    return root.bar.activeWindowContains(root, point.x);
++                }
++            }
+             onPositionChanged: {
+                 const popouts = root.bar.popouts;
+                 if (popouts.hasCurrent && popouts.currentName !== "activewindow")
+                     popouts.hasCurrent = false;
+             }
+-            onClicked: {
++            onClicked: event => {
++                // Keep delivered edge clicks consistent with hover ownership.
++                if (!root.bar.activeWindowContains(root, event.x))
++                    return;
+                 const popouts = root.bar.popouts;
+                 if (popouts.hasCurrent) {
+                     popouts.hasCurrent = false;
+                 } else {
+                     popouts.currentName = "activewindow";
+-                    popouts.currentCenter = root.mapToItem(root.bar, 0, root.implicitHeight / 2).y;
++                    popouts.currentCenter = root.bar.activeWindowCenter(root);
+                     popouts.hasCurrent = true;
+                 }
+             }
+@@ -68,7 +81,9 @@
+     MaterialIcon {
+         id: icon
+ 
+-        anchors.horizontalCenter: parent.horizontalCenter
++        anchors.horizontalCenter: root.isHorizontal ? undefined : parent.horizontalCenter
++        anchors.left: root.isHorizontal ? parent.left : undefined
++        anchors.verticalCenter: root.isHorizontal ? parent.verticalCenter : undefined
+ 
+         animate: true
+         text: Icons.getAppCategoryIcon(Hypr.activeToplevel?.lastIpcObject.class, "desktop_windows")
+@@ -89,7 +104,7 @@
+         text: root.windowTitle
+         font: root.Tokens.font.body.builders.small.letterSpacing(1.4).build()
+         elide: Qt.ElideRight
+-        elideWidth: root.maxHeight - icon.height
++        elideWidth: Math.max(0, root.maxAlong - root.minimumAlong)
+ 
+         onTextChanged: {
+             const next = root.current === text1 ? text2 : text1;
+@@ -99,6 +114,10 @@
+         onElideWidthChanged: root.current.text = elidedText
+     }
+ 
++    Behavior on implicitWidth {
++        Anim {}
++    }
++
+     Behavior on implicitHeight {
+         Anim {}
+     }
+@@ -106,9 +125,13 @@
+     component Title: StyledText {
+         id: text
+ 
+-        anchors.horizontalCenter: icon.horizontalCenter
+-        anchors.top: icon.bottom
+-        anchors.topMargin: Tokens.spacing.small
++        anchors.horizontalCenter: root.isHorizontal ? undefined : icon.horizontalCenter
++        anchors.top: root.isHorizontal ? undefined : icon.bottom
++        anchors.topMargin: root.isHorizontal ? 0 : Tokens.spacing.small
++
++        anchors.left: root.isHorizontal ? icon.right : undefined
++        anchors.leftMargin: root.isHorizontal ? Tokens.spacing.small : 0
++        anchors.verticalCenter: root.isHorizontal ? icon.verticalCenter : undefined
+ 
+         font: metrics.font
+         color: root.colour
+@@ -117,17 +140,17 @@
+ 
+         transform: [
+             Translate {
+-                x: root.Config.bar.activeWindow.inverted ? -text.implicitWidth + text.implicitHeight : 0
++                x: root.isHorizontal ? 0 : (root.Config.bar.activeWindow.inverted ? -text.implicitWidth + text.implicitHeight : 0)
+             },
+             Rotation {
+-                angle: root.Config.bar.activeWindow.inverted ? 270 : 90
++                angle: root.isHorizontal ? 0 : (root.Config.bar.activeWindow.inverted ? 270 : 90)
+                 origin.x: text.implicitHeight / 2
+                 origin.y: text.implicitHeight / 2
+             }
+         ]
+ 
+-        width: implicitHeight
+-        height: implicitWidth
++        width: root.isHorizontal ? implicitWidth : implicitHeight
++        height: root.isHorizontal ? implicitHeight : implicitWidth
+ 
+         Behavior on opacity {
+             Anim {
+--- a/modules/bar/components/Clock.qml
++++ b/modules/bar/components/Clock.qml
+@@ -11,18 +11,12 @@
+     id: root
+ 
+     required property var bar
++    property bool isHorizontal: false
+     readonly property color colour: Colours.palette.m3tertiary
+     readonly property int padding: Config.bar.clock.background ? Tokens.padding.medium : Tokens.padding.extraSmall
+-    readonly property var font: Tokens.font.body.builders.small.scale(1.1)
+ 
+-    function fontFor(text: string, metricWidth: int): font {
+-        // We don't count seconds for the max width because it changes too often
+-        const scale = text === "11" ? 1.15 : Math.min(1.05, Math.max(hourMetrics.width, minMetrics.width) / metricWidth);
+-        return root.font.width(scale * 100).letterSpacing(scale).build();
+-    }
+-
+-    implicitWidth: Tokens.sizes.bar.innerWidth
+-    implicitHeight: layout.implicitHeight + root.padding * 2
++    implicitWidth: isHorizontal ? content.implicitWidth + padding * 2 : Tokens.sizes.bar.innerWidth
++    implicitHeight: isHorizontal ? Tokens.sizes.bar.innerWidth : content.implicitHeight + padding * 2
+ 
+     color: Qt.alpha(Colours.tPalette.m3surfaceContainer, Config.bar.clock.background ? Colours.tPalette.m3surfaceContainer.a : 0)
+     radius: Tokens.rounding.full
+@@ -39,125 +33,191 @@
+             }
+             root.bar.screenState.dashboardDate = new Date();
+             popouts.currentName = "clock";
+-            popouts.currentCenter = root.mapToItem(root.bar, 0, root.height / 2).y;
++            const centre = root.mapToItem(root.bar, root.width / 2, root.height / 2);
++            popouts.currentCenter = root.isHorizontal ? centre.x : centre.y;
+             popouts.hasCurrent = true;
+         }
+     }
+ 
+-    ColumnLayout {
+-        id: layout
++    Loader {
++        id: content
+ 
+         anchors.centerIn: parent
+-        spacing: Tokens.spacing.extraSmall
++        sourceComponent: root.isHorizontal ? horizontalClock : verticalClock
++    }
+ 
+-        Loader {
+-            Layout.alignment: Qt.AlignHCenter
+-            asynchronous: true
+-            active: Config.bar.clock.showIcon
+-            visible: active
++    Component {
++        id: horizontalClock
+ 
+-            sourceComponent: MaterialIcon {
+-                text: "calendar_month"
+-                color: root.colour
+-            }
+-        }
++        RowLayout {
++            spacing: Tokens.spacing.small
+ 
+-        Loader {
+-            Layout.alignment: Qt.AlignHCenter
+-            asynchronous: true
+-            active: Config.bar.clock.showDate
+-            visible: active
+-
+-            sourceComponent: ColumnLayout {
+-                spacing: layout.spacing - 4
+-
+-                StyledText {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    text: Time.format("ddd")
+-                    font: Tokens.font.body.builders.small.scale(0.9).build()
++            Loader {
++                Layout.alignment: Qt.AlignVCenter
++                asynchronous: true
++                active: Config.bar.clock.showIcon
++                visible: active
++
++                sourceComponent: MaterialIcon {
++                    text: "calendar_month"
+                     color: root.colour
++                    fontStyle: Tokens.font.icon.small
+                 }
++            }
+ 
+-                StyledText {
+-                    Layout.alignment: Qt.AlignHCenter
+-                    text: Time.format("d")
+-                    font: root.font.scale(1.1).build()
++            Loader {
++                Layout.alignment: Qt.AlignVCenter
++                asynchronous: true
++                active: Config.bar.clock.showDate
++                visible: active
++
++                sourceComponent: StyledText {
++                    text: Time.format("ddd d")
++                    font: Tokens.font.body.small
+                     color: root.colour
+                 }
++            }
+ 
+-                StyledRect {
+-                    Layout.fillWidth: true
+-                    Layout.leftMargin: -Tokens.padding.extraSmall
+-                    Layout.rightMargin: -Tokens.padding.extraSmall
+-                    Layout.topMargin: 4
+-                    Layout.bottomMargin: Tokens.padding.extraSmall / 2
+-                    implicitHeight: 1
+-                    color: Colours.palette.m3outlineVariant
++            StyledText {
++                Layout.alignment: Qt.AlignVCenter
++                text: {
++                    let str = `${Time.hourStr}:${Time.minuteStr}`;
++                    if (Config.bar.clock.showSeconds)
++                        str += `:${Time.format("ss")}`;
++                    if (Units.twelveHourClock)
++                        str += ` ${Time.amPmStr.toLowerCase()}`;
++                    return str;
+                 }
++                font: Tokens.font.body.builders.small.weight(Font.Medium).build()
++                color: root.colour
+             }
+         }
++    }
+ 
+-        StyledText {
+-            Layout.alignment: Qt.AlignHCenter
+-            text: Time.hourStr
+-            font: root.fontFor(text, hourMetrics.width)
+-            color: root.colour
++    Component {
++        id: verticalClock
+ 
+-            TextMetrics {
+-                id: hourMetrics
++        ColumnLayout {
++            id: layout
+ 
+-                font: root.font.build()
+-                text: Time.hourStr
++            readonly property var font: Tokens.font.body.builders.small.scale(1.1)
++
++            function fontFor(text: string, metricWidth: real): font {
++                const scale = text === "11" ? 1.15 : Math.min(1.05, Math.max(hourMetrics.width, minMetrics.width) / metricWidth);
++                return font.width(scale * 100).letterSpacing(scale).build();
+             }
+-        }
+ 
+-        StyledText {
+-            Layout.topMargin: -parent.spacing - 4
+-            Layout.alignment: Qt.AlignHCenter
+-            text: Time.minuteStr
+-            font: root.fontFor(text, minMetrics.width)
+-            color: root.colour
++            spacing: Tokens.spacing.extraSmall
+ 
+-            TextMetrics {
+-                id: minMetrics
++            Loader {
++                Layout.alignment: Qt.AlignHCenter
++                asynchronous: true
++                active: Config.bar.clock.showIcon
++                visible: active
+ 
+-                font: root.font.build()
+-                text: Time.minuteStr
++                sourceComponent: MaterialIcon {
++                    text: "calendar_month"
++                    color: root.colour
++                }
++            }
++
++            Loader {
++                Layout.alignment: Qt.AlignHCenter
++                asynchronous: true
++                active: Config.bar.clock.showDate
++                visible: active
++
++                sourceComponent: ColumnLayout {
++                    spacing: layout.spacing - 4
++
++                    StyledText {
++                        Layout.alignment: Qt.AlignHCenter
++                        text: Time.format("ddd")
++                        font: Tokens.font.body.builders.small.scale(0.9).build()
++                        color: root.colour
++                    }
++
++                    StyledText {
++                        Layout.alignment: Qt.AlignHCenter
++                        text: Time.format("d")
++                        font: layout.font.scale(1.1).build()
++                        color: root.colour
++                    }
++
++                    StyledRect {
++                        Layout.fillWidth: true
++                        Layout.leftMargin: -Tokens.padding.extraSmall
++                        Layout.rightMargin: -Tokens.padding.extraSmall
++                        Layout.topMargin: 4
++                        Layout.bottomMargin: Tokens.padding.extraSmall / 2
++                        implicitHeight: 1
++                        color: Colours.palette.m3outlineVariant
++                    }
++                }
+             }
+-        }
+ 
+-        Loader {
+-            Layout.topMargin: -parent.spacing - 4
+-            Layout.alignment: Qt.AlignHCenter
+-            asynchronous: true
+-            active: Config.bar.clock.showSeconds
+-            visible: active
+-
+-            sourceComponent: StyledText {
+-                text: Time.format("ss")
+-                font: root.fontFor(text, secMetrics.width)
++            StyledText {
++                Layout.alignment: Qt.AlignHCenter
++                text: Time.hourStr
++                font: layout.fontFor(text, hourMetrics.width)
+                 color: root.colour
+ 
+                 TextMetrics {
+-                    id: secMetrics
++                    id: hourMetrics
+ 
+-                    font: root.font.build()
+-                    text: Time.format("ss")
++                    font: layout.font.build()
++                    text: Time.hourStr
+                 }
+             }
+-        }
+ 
+-        Loader {
+-            Layout.topMargin: -parent.spacing - 4
+-            Layout.alignment: Qt.AlignHCenter
+-            asynchronous: true
+-            active: Units.twelveHourClock
+-            visible: active
+-
+-            sourceComponent: StyledText {
+-                text: Time.amPmStr.toLowerCase()
+-                font: Tokens.font.body.builders.small.scale(0.9).build()
++            StyledText {
++                Layout.topMargin: -layout.spacing - 4
++                Layout.alignment: Qt.AlignHCenter
++                text: Time.minuteStr
++                font: layout.fontFor(text, minMetrics.width)
+                 color: root.colour
++
++                TextMetrics {
++                    id: minMetrics
++
++                    font: layout.font.build()
++                    text: Time.minuteStr
++                }
++            }
++
++            Loader {
++                Layout.topMargin: -layout.spacing - 4
++                Layout.alignment: Qt.AlignHCenter
++                asynchronous: true
++                active: Config.bar.clock.showSeconds
++                visible: active
++
++                sourceComponent: StyledText {
++                    text: Time.format("ss")
++                    font: layout.fontFor(text, secMetrics.width)
++                    color: root.colour
++
++                    TextMetrics {
++                        id: secMetrics
++
++                        font: layout.font.build()
++                        text: Time.format("ss")
++                    }
++                }
++            }
++
++            Loader {
++                Layout.topMargin: -layout.spacing - 4
++                Layout.alignment: Qt.AlignHCenter
++                asynchronous: true
++                active: Units.twelveHourClock
++                visible: active
++
++                sourceComponent: StyledText {
++                    text: Time.amPmStr.toLowerCase()
++                    font: Tokens.font.body.builders.small.scale(0.9).build()
++                    color: root.colour
++                }
+             }
+         }
+     }
+--- a/modules/bar/components/status/BluetoothStatus.qml
++++ b/modules/bar/components/status/BluetoothStatus.qml
+@@ -12,20 +12,34 @@
+     id: root
+ 
+     required property color colour
++    property bool isHorizontal: false
+ 
+     implicitWidth: layout.implicitWidth
+     implicitHeight: layout.implicitHeight
+ 
++    Behavior on implicitWidth {
++        enabled: root.isHorizontal
++
++        Anim {
++            type: Anim.DefaultEffects
++        }
++    }
++
+     Behavior on implicitHeight {
++        enabled: !root.isHorizontal
++
+         Anim {
+             type: Anim.DefaultEffects
+         }
+     }
+ 
+-    ColumnLayout {
++    GridLayout {
+         id: layout
+ 
+-        spacing: Tokens.spacing.medium / 2
++        rows: root.isHorizontal ? 1 : -1
++        columns: root.isHorizontal ? -1 : 1
++        rowSpacing: root.isHorizontal ? 0 : Tokens.spacing.medium / 2
++        columnSpacing: root.isHorizontal ? Tokens.spacing.medium / 2 : 0
+ 
+         // Bluetooth icon
+         MaterialIcon {
+--- a/modules/bar/components/status/LockStatus.qml
++++ b/modules/bar/components/status/LockStatus.qml
+@@ -3,17 +3,21 @@
+ import qs.components
+ import qs.services
+ 
+-ColumnLayout {
++GridLayout {
+     id: root
+ 
+     required property color colour
+     required property int parentSpacing
++    property bool isHorizontal: false
+ 
+     property real gap: Hypr.capsLock && Hypr.numLock ? parentSpacing : 0
+-    property real capsHeight: Hypr.capsLock ? capslockIcon.implicitHeight : 0
+-    property real numHeight: Hypr.numLock ? numlockIcon.implicitHeight : 0
++    property real capsSize: Hypr.capsLock ? (isHorizontal ? capslockIcon.implicitWidth : capslockIcon.implicitHeight) : 0
++    property real numSize: Hypr.numLock ? (isHorizontal ? numlockIcon.implicitWidth : numlockIcon.implicitHeight) : 0
+ 
+-    spacing: Math.round(gap)
++    rows: isHorizontal ? 1 : -1
++    columns: isHorizontal ? -1 : 1
++    rowSpacing: isHorizontal ? 0 : Math.round(gap)
++    columnSpacing: isHorizontal ? Math.round(gap) : 0
+ 
+     Behavior on gap {
+         Anim {
+@@ -21,21 +25,21 @@
+         }
+     }
+ 
+-    Behavior on capsHeight {
++    Behavior on capsSize {
+         Anim {
+             type: Anim.SlowEffects
+         }
+     }
+ 
+-    Behavior on numHeight {
++    Behavior on numSize {
+         Anim {
+             type: Anim.SlowEffects
+         }
+     }
+ 
+     Item {
+-        implicitWidth: capslockIcon.implicitWidth
+-        implicitHeight: Math.round(root.capsHeight)
++        implicitWidth: root.isHorizontal ? Math.round(root.capsSize) : capslockIcon.implicitWidth
++        implicitHeight: root.isHorizontal ? capslockIcon.implicitHeight : Math.round(root.capsSize)
+ 
+         MaterialIcon {
+             id: capslockIcon
+@@ -63,8 +67,8 @@
+     }
+ 
+     Item {
+-        implicitWidth: numlockIcon.implicitWidth
+-        implicitHeight: Math.round(root.numHeight)
++        implicitWidth: root.isHorizontal ? Math.round(root.numSize) : numlockIcon.implicitWidth
++        implicitHeight: root.isHorizontal ? numlockIcon.implicitHeight : Math.round(root.numSize)
+ 
+         MaterialIcon {
+             id: numlockIcon
+--- a/modules/bar/components/StatusIcons.qml
++++ b/modules/bar/components/StatusIcons.qml
+@@ -12,8 +12,9 @@
+ StyledRect {
+     id: root
+ 
++    property bool isHorizontal: false
+     property color colour: Colours.palette.m3secondary
+-    readonly property alias items: iconColumn
++    readonly property alias items: iconLayout
+ 
+     readonly property int spacing: Tokens.spacing.medium / 2
+ 
+@@ -44,18 +45,22 @@
+     radius: Tokens.rounding.full
+ 
+     clip: true
+-    implicitWidth: Tokens.sizes.bar.innerWidth
+-    implicitHeight: iconColumn.implicitHeight + Tokens.padding.medium * 2
++    implicitWidth: isHorizontal ? (iconLayout.implicitWidth + Tokens.padding.medium * 2) : Tokens.sizes.bar.innerWidth
++    implicitHeight: isHorizontal ? Tokens.sizes.bar.innerWidth : (iconLayout.implicitHeight + Tokens.padding.medium * 2)
+ 
+-    ColumnLayout {
+-        id: iconColumn
++    GridLayout {
++        id: iconLayout
+ 
+-        anchors.left: parent.left
+-        anchors.right: parent.right
+-        anchors.bottom: parent.bottom
+-        anchors.bottomMargin: Tokens.padding.medium
+-
+-        spacing: 0
++        rows: root.isHorizontal ? 1 : -1
++        columns: root.isHorizontal ? -1 : 1
++        rowSpacing: 0
++        columnSpacing: 0
++
++        anchors.centerIn: root.isHorizontal ? parent : undefined
++        anchors.left: root.isHorizontal ? undefined : parent.left
++        anchors.right: root.isHorizontal ? undefined : parent.right
++        anchors.bottom: root.isHorizontal ? undefined : parent.bottom
++        anchors.bottomMargin: root.isHorizontal ? 0 : Tokens.padding.medium
+ 
+         Repeater {
+             model: ScriptModel {
+@@ -73,6 +78,7 @@
+                         LockStatus {
+                             colour: root.colour
+                             parentSpacing: root.spacing
++                            isHorizontal: root.isHorizontal
+                         }
+                     }
+                 }
+@@ -131,6 +137,7 @@
+                     delegate: EntryWrapper {
+                         BluetoothStatus {
+                             colour: root.colour
++                            isHorizontal: root.isHorizontal
+                         }
+                     }
+                 }
+@@ -151,27 +158,32 @@
+         required property int index
+         property int margin: root.spacing / 2
+         readonly property bool present: !root.collapsed(modelData)
+-        property real topGap: present && index !== root.firstPresent ? margin : 0
+-        property real bottomGap: present && index !== root.lastPresent ? margin : 0
++        property real startGap: present && index !== root.firstPresent ? margin : 0
++        property real endGap: present && index !== root.lastPresent ? margin : 0
+         default property Item item
+         property string name: modelData.id.toLowerCase()
+ 
+-        Layout.topMargin: Math.round(topGap)
+-        Layout.bottomMargin: Math.round(bottomGap)
+-        Layout.alignment: Qt.AlignHCenter
++        Layout.row: root.isHorizontal ? 0 : index
++        Layout.column: root.isHorizontal ? index : 0
++        Layout.alignment: root.isHorizontal ? Qt.AlignVCenter : Qt.AlignHCenter
++
++        Layout.leftMargin: root.isHorizontal ? Math.round(startGap) : 0
++        Layout.rightMargin: root.isHorizontal ? Math.round(endGap) : 0
++        Layout.topMargin: !root.isHorizontal ? Math.round(startGap) : 0
++        Layout.bottomMargin: !root.isHorizontal ? Math.round(endGap) : 0
+ 
+         implicitWidth: item?.implicitWidth ?? 0
+         implicitHeight: item?.implicitHeight ?? 0
+ 
+         children: item
+ 
+-        Behavior on topGap {
++        Behavior on startGap {
+             Anim {
+                 type: Anim.SlowEffects
+             }
+         }
+ 
+-        Behavior on bottomGap {
++        Behavior on endGap {
+             Anim {
+                 type: Anim.SlowEffects
+             }
+--- a/modules/bar/components/TrayItem.qml
++++ b/modules/bar/components/TrayItem.qml
+@@ -11,6 +11,7 @@
+     id: root
+ 
+     required property SystemTrayItem modelData
++    required property int index
+ 
+     acceptedButtons: Qt.LeftButton | Qt.RightButton
+     implicitWidth: Tokens.font.body.small.pointSize * 2
+--- a/modules/bar/components/Tray.qml
++++ b/modules/bar/components/Tray.qml
+@@ -10,42 +10,52 @@
+ StyledRect {
+     id: root
+ 
++    property bool isHorizontal: false
++
+     readonly property alias layout: layout
+-    readonly property alias items: items
+-    readonly property alias expandIcon: expandIcon
+ 
+     readonly property int padding: Config.bar.tray.background ? Tokens.padding.medium : Tokens.padding.extraSmall
+     readonly property int spacing: Config.bar.tray.background ? Tokens.spacing.medium : Tokens.spacing.extraSmall
+ 
+     property bool expanded
+ 
+-    readonly property real nonAnimHeight: {
++    readonly property real nonAnimAlong: {
+         if (!Config.bar.tray.compact)
+-            return layout.implicitHeight + padding * 2;
++            return (isHorizontal ? layout.implicitWidth : layout.implicitHeight) + padding * 2;
+         const pad = (Config.bar.tray.background ? Tokens.padding.extraSmall : 0) + padding;
++        const expandSize = isHorizontal ? expandIcon.implicitWidth : expandIcon.implicitHeight;
++        const layoutSize = isHorizontal ? layout.implicitWidth : layout.implicitHeight;
+         if (expanded)
+-            return expandIcon.implicitHeight + layout.implicitHeight + spacing + pad;
+-        return Math.max(Config.bar.tray.background ? width : 0, expandIcon.implicitHeight + pad);
++            return expandSize + layoutSize + spacing + pad;
++        return Math.max(Config.bar.tray.background ? Tokens.sizes.bar.innerWidth : 0, expandSize + pad);
+     }
+ 
+     clip: true
+-    visible: height > 0
++    visible: (isHorizontal ? width : height) > 0
+ 
+-    implicitWidth: Tokens.sizes.bar.innerWidth
+-    implicitHeight: nonAnimHeight
++    implicitWidth: isHorizontal ? nonAnimAlong : Tokens.sizes.bar.innerWidth
++    implicitHeight: isHorizontal ? Tokens.sizes.bar.innerWidth : nonAnimAlong
+ 
+     color: Qt.alpha(Colours.tPalette.m3surfaceContainer, (Config.bar.tray.background && items.count > 0) ? Colours.tPalette.m3surfaceContainer.a : 0)
+     radius: Tokens.rounding.full
+ 
+-    Column {
++    Grid {
+         id: layout
+ 
+-        anchors.horizontalCenter: parent.horizontalCenter
+-        anchors.top: parent.top
+-        anchors.topMargin: root.padding
++        rows: root.isHorizontal ? 1 : Math.max(1, items.count)
++        columns: root.isHorizontal ? Math.max(1, items.count) : 1
++
++        anchors.centerIn: Config.bar.tray.compact ? undefined : parent
++        anchors.right: Config.bar.tray.compact && root.isHorizontal ? expandIcon.left : undefined
++        anchors.rightMargin: Config.bar.tray.compact && root.isHorizontal ? root.spacing : 0
++        anchors.bottom: Config.bar.tray.compact && !root.isHorizontal ? expandIcon.top : undefined
++        anchors.bottomMargin: Config.bar.tray.compact && !root.isHorizontal ? root.spacing : 0
++        anchors.verticalCenter: Config.bar.tray.compact && root.isHorizontal ? parent.verticalCenter : undefined
++        anchors.horizontalCenter: Config.bar.tray.compact && !root.isHorizontal ? parent.horizontalCenter : undefined
+         spacing: Tokens.spacing.small
+ 
+         opacity: root.expanded || !Config.bar.tray.compact ? 1 : 0
++        visible: opacity > 0
+ 
+         add: Transition {
+             Anim {
+@@ -89,8 +99,10 @@
+ 
+         asynchronous: true
+ 
+-        anchors.horizontalCenter: parent.horizontalCenter
+-        anchors.bottom: parent.bottom
++        anchors.horizontalCenter: root.isHorizontal ? undefined : parent.horizontalCenter
++        anchors.verticalCenter: root.isHorizontal ? parent.verticalCenter : undefined
++        anchors.bottom: root.isHorizontal ? undefined : parent.bottom
++        anchors.right: root.isHorizontal ? parent.right : undefined
+ 
+         active: Config.bar.tray.compact && items.count > 0
+ 
+@@ -101,10 +113,8 @@
+             MaterialIcon {
+                 id: expandIconInner
+ 
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                anchors.bottom: parent.bottom
+-                anchors.bottomMargin: Config.bar.tray.background ? Tokens.padding.extraSmall : -Tokens.padding.small
+-                text: "expand_less"
++                anchors.centerIn: parent
++                text: root.isHorizontal ? "chevron_left" : "expand_less"
+                 color: Colours.palette.m3onSurfaceVariant
+                 fontStyle: Tokens.font.icon.medium
+                 rotation: root.expanded ? 180 : 0
+@@ -112,14 +122,14 @@
+                 Behavior on rotation {
+                     Anim {}
+                 }
+-
+-                Behavior on anchors.bottomMargin {
+-                    Anim {}
+-                }
+             }
+         }
+     }
+ 
++    Behavior on implicitWidth {
++        Anim {}
++    }
++
+     Behavior on implicitHeight {
+         Anim {}
+     }
+--- a/modules/bar/components/workspaces/ActiveIndicator.qml
++++ b/modules/bar/components/workspaces/ActiveIndicator.qml
+@@ -1,7 +1,6 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+-import Caelestia.Components
+ import Caelestia.Config
+ import qs.components
+ import qs.components.effects
+@@ -12,6 +11,7 @@
+ 
+     required property Workspace activeWs
+     required property Item mask
++    property bool isHorizontal: false
+     property alias contentColour: colouriser.colorizationColor
+ 
+     property real start
+@@ -21,17 +21,17 @@
+         if (!activeWs)
+             return;
+ 
+-        const newStart = activeWs.LazyListView.layoutY;
+-        const goingUp = newStart < start;
++        const newStart = activeWs.layoutStart;
++        const goingBack = newStart < start;
+         const leadingDuration = Tokens.anim.durations.expressiveDefaultSpatial;
+         const trailingDuration = leadingDuration * (Config.bar.workspaces.activeTrail ? 1.5 : 1);
+ 
+         startAnim.stop();
+         endAnim.stop();
+         startAnim.to = newStart;
+-        endAnim.to = newStart + activeWs.LazyListView.preferredHeight;
+-        startAnim.duration = goingUp ? leadingDuration : trailingDuration;
+-        endAnim.duration = goingUp ? trailingDuration : leadingDuration;
++        endAnim.to = newStart + activeWs.layoutLength;
++        startAnim.duration = goingBack ? leadingDuration : trailingDuration;
++        endAnim.duration = goingBack ? trailingDuration : leadingDuration;
+         startAnim.start();
+         endAnim.start();
+     }
+@@ -40,8 +40,10 @@
+     Component.onCompleted: runAnim()
+ 
+     clip: true
+-    y: start + mask.y
+-    implicitHeight: end - start
++    x: root.isHorizontal ? (start + mask.x) : 0
++    y: root.isHorizontal ? 0 : (start + mask.y)
++    implicitWidth: root.isHorizontal ? Math.max(end - start, activeWs?.width ?? 0) : mask.width
++    implicitHeight: root.isHorizontal ? mask.height : (end - start)
+     radius: Tokens.rounding.full
+     color: Colours.palette.m3primary
+ 
+@@ -54,15 +56,15 @@
+     }
+ 
+     Connections {
+-        function onLayoutYChanged(): void {
++        function onLayoutStartChanged(): void {
+             root.runAnim();
+         }
+ 
+-        function onPreferredHeightChanged(): void {
++        function onLayoutLengthChanged(): void {
+             root.runAnim();
+         }
+ 
+-        target: root.activeWs?.LazyListView ?? null
++        target: root.activeWs
+     }
+ 
+     Colouriser {
+@@ -72,12 +74,13 @@
+         sourceColor: Colours.palette.m3onSurface
+         colorizationColor: Colours.palette.m3onPrimary
+ 
+-        x: 0
+-        y: -parent.start
++        x: root.isHorizontal ? -parent.start : 0
++        y: root.isHorizontal ? 0 : -parent.start
+         implicitWidth: root.mask.width
+         implicitHeight: root.mask.height
+ 
+-        anchors.horizontalCenter: parent.horizontalCenter
++        anchors.horizontalCenter: root.isHorizontal ? undefined : parent.horizontalCenter
++        anchors.verticalCenter: root.isHorizontal ? parent.verticalCenter : undefined
+     }
+ 
+     // The colouriser tints everything under the indicator; draw the app icons again on top in their own colours
+@@ -86,8 +89,8 @@
+ 
+         visible: !!src
+         sourceItem: src
+-        x: colouriser.x + (root.activeWs?.x ?? 0) + (src?.x ?? 0)
+-        y: colouriser.y + (root.activeWs?.LazyListView.layoutY ?? 0) + (src?.y ?? 0)
++        x: colouriser.x + ((root.isHorizontal ? root.activeWs?.layoutStart : root.activeWs?.x) ?? 0) + (src?.x ?? 0)
++        y: colouriser.y + ((root.isHorizontal ? root.activeWs?.y : root.activeWs?.layoutStart) ?? 0) + (src?.y ?? 0)
+         width: src?.width ?? 0
+         height: src?.height ?? 0
+     }
+--- a/modules/bar/components/workspaces/GapMarkers.qml
++++ b/modules/bar/components/workspaces/GapMarkers.qml
+@@ -12,6 +12,7 @@
+ 
+     required property var workspaces
+     required property int wsSpacing
++    property bool isHorizontal: false
+ 
+     AnimatedRepeater {
+         model: ScriptModel {
+@@ -28,16 +29,21 @@
+                 if (!modelData || index === 0)
+                     return 0;
+                 if (modelData.focused)
+-                    return -root.wsSpacing / 2 - implicitHeight;
++                    return -root.wsSpacing / 2 - (root.isHorizontal ? implicitWidth : implicitHeight);
+                 return (root.workspaces[index - 1]?.focused ?? false) ? root.wsSpacing / 2 : 0;
+             }
+ 
+-            anchors.left: parent?.left
+-            anchors.right: parent?.right
++            anchors.left: root.isHorizontal ? undefined : parent?.left
++            anchors.right: root.isHorizontal ? undefined : parent?.right
++            anchors.top: root.isHorizontal ? parent?.top : undefined
++            anchors.bottom: root.isHorizontal ? parent?.bottom : undefined
+             anchors.margins: Tokens.padding.extraSmall
+ 
+-            y: modelData ? modelData.y - root.wsSpacing / 2 + shift : 0
+-            implicitHeight: 1
++            x: root.isHorizontal ? (modelData ? modelData.x - root.wsSpacing / 2 + shift : 0) : 0
++            y: !root.isHorizontal ? (modelData ? modelData.y - root.wsSpacing / 2 + shift : 0) : 0
++
++            implicitWidth: root.isHorizontal ? 1 : 0
++            implicitHeight: root.isHorizontal ? 0 : 1
+             color: Colours.palette.m3outline
+ 
+             opacity: AnimatedRepeater.adding || AnimatedRepeater.removing || !modelData || index === 0 || root.workspaces[index - 1]?.ws === modelData?.ws - 1 ? 0 : 1
+--- a/modules/bar/components/workspaces/OccupiedBg.qml
++++ b/modules/bar/components/workspaces/OccupiedBg.qml
+@@ -12,6 +12,7 @@
+ 
+     required property var workspaces
+     required property int wsSpacing
++    property bool isHorizontal: false
+ 
+     readonly property color colour: Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
+     property color colourAnimated: colour
+@@ -20,13 +21,12 @@
+         CAnim {}
+     }
+ 
+-    // Item wrappers because `layer.enabled` clips the content, and the rects extend 1px outside the parent
+     Item {
+         anchors.fill: parent
+         anchors.margins: -1
+ 
+         opacity: root.colourAnimated.a
+-        layer.enabled: opacity < 1 // Forces opacity to apply to children as a single layer
++        layer.enabled: opacity < 1
+ 
+         Item {
+             anchors.fill: parent
+@@ -48,10 +48,10 @@
+         required property int index
+         required property Workspace modelData
+ 
+-        property real topRadius: ifAdjacent(0, -1, 0, width / 2)
+-        property real bottomRadius: ifAdjacent(root.workspaces.length - 1, 1, 0, width / 2)
+-        property real topPadding: ifAdjacent(0, -1, root.wsSpacing, 0)
+-        property real bottomPadding: ifAdjacent(root.workspaces.length - 1, 1, root.wsSpacing, 0)
++        property real startRadius: ifAdjacent(0, -1, 0, (root.isHorizontal ? height : width) / 2)
++        property real endRadius: ifAdjacent(root.workspaces.length - 1, 1, 0, (root.isHorizontal ? height : width) / 2)
++        property real startPadding: ifAdjacent(0, -1, root.wsSpacing, 0)
++        property real endPadding: ifAdjacent(root.workspaces.length - 1, 1, root.wsSpacing, 0)
+ 
+         function ifAdjacent(exclIdx: int, adj: int, yes: real, no: real): real {
+             if (AnimatedRepeater.adding || AnimatedRepeater.removing || !modelData?.isOccupied || index === exclIdx)
+@@ -59,40 +59,46 @@
+             return root.workspaces[index + adj]?.isOccupied ? yes : no;
+         }
+ 
+-        anchors.left: parent?.left
+-        anchors.right: parent?.right
++        anchors.left: root.isHorizontal ? undefined : parent?.left
++        anchors.right: root.isHorizontal ? undefined : parent?.right
++        anchors.top: root.isHorizontal ? parent?.top : undefined
++        anchors.bottom: root.isHorizontal ? parent?.bottom : undefined
+         anchors.margins: -1
+ 
+-        y: modelData ? modelData.y + anchors.margins - topPadding : 0
+-        implicitHeight: modelData ? modelData.LazyListView.visibleHeight - anchors.margins * 2 + topPadding + bottomPadding : 0
++        x: root.isHorizontal ? (modelData ? modelData.x + anchors.margins - startPadding : 0) : 0
++        y: !root.isHorizontal ? (modelData ? modelData.y + anchors.margins - startPadding : 0) : 0
++
++        implicitWidth: root.isHorizontal ? (modelData ? modelData.width - anchors.margins * 2 + startPadding + endPadding : 0) : 0
++        implicitHeight: !root.isHorizontal ? (modelData ? modelData.visibleLength - anchors.margins * 2 + startPadding + endPadding : 0) : 0
+ 
+         color: Qt.alpha(root.colour, 1)
+-        topLeftRadius: topRadius
+-        topRightRadius: topRadius
+-        bottomLeftRadius: bottomRadius
+-        bottomRightRadius: bottomRadius
++
++        topLeftRadius: startRadius
++        bottomLeftRadius: root.isHorizontal ? startRadius : endRadius
++        topRightRadius: root.isHorizontal ? endRadius : startRadius
++        bottomRightRadius: endRadius
+ 
+         opacity: modelData?.isOccupied ? 1 : 0
+ 
+-        Behavior on topRadius {
++        Behavior on startRadius {
+             Anim {
+                 type: Anim.DefaultEffects
+             }
+         }
+ 
+-        Behavior on bottomRadius {
++        Behavior on endRadius {
+             Anim {
+                 type: Anim.DefaultEffects
+             }
+         }
+ 
+-        Behavior on topPadding {
++        Behavior on startPadding {
+             Anim {
+                 type: Anim.DefaultEffects
+             }
+         }
+ 
+-        Behavior on bottomPadding {
++        Behavior on endPadding {
+             Anim {
+                 type: Anim.DefaultEffects
+             }
+--- a/modules/bar/components/workspaces/SpecialWorkspaces.qml
++++ b/modules/bar/components/workspaces/SpecialWorkspaces.qml
+@@ -1,83 +1,29 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+-import Quickshell
+-import Quickshell.Hyprland
+-import Caelestia
+-import Caelestia.Components
+ import Caelestia.Config
+ import qs.components
+ import qs.components.effects
+ import qs.services
+ 
+-Item {
++WorkspaceList {
+     id: root
+ 
+-    required property HyprlandMonitor monitor
+-
+     readonly property int activeSpecialId: monitor?.lastIpcObject.specialWorkspace?.id ?? 0
+-    readonly property var wsIds: {
++
++    special: true
++    activeWsId: activeSpecialId
++    activeIndex: wsIds.indexOf(activeSpecialId)
++    wsIds: {
+         const allMonitors = !Config.bar.workspaces.perMonitor;
+         return Hypr.workspaces.values.filter(w => w.name.startsWith("special:") && (allMonitors || w.monitor === root.monitor)).map(w => w.id);
+     }
+-    readonly property int activeIdx: wsIds.indexOf(activeSpecialId)
+-    readonly property real maxViewY: Math.max(0, view.contentHeight - height)
+-
+-    readonly property Workspace activeWs: {
+-        CUtils.dependency(view.itemsDirty);
+-        return view.itemAtIndex(activeIdx) as Workspace;
+-    }
+-
+-    function ensureVisible(animate = true): void {
+-        if (!activeWs)
+-            return;
+-
+-        const top = activeWs.LazyListView.layoutY;
+-        const bottom = top + activeWs.LazyListView.preferredHeight;
+-
+-        let target = view.y;
+-        if (top < -target)
+-            target = -top;
+-        else if (bottom > -target + height)
+-            target = -(bottom - height);
+-
+-        target = CUtils.clamp(target, -maxViewY, 0);
+-        if (target !== view.y) {
+-            if (animate) {
+-                const type = viewYAnim.type;
+-                viewYAnim.type = Anim.DefaultSpatial;
+-                view.y = target;
+-                viewYAnim.type = type;
+-            } else {
+-                viewYBehavior.enabled = false;
+-                view.y = target;
+-                viewYBehavior.enabled = true;
+-            }
+-        }
+-    }
+-
+-    onActiveWsChanged: ensureVisible()
+-    onHeightChanged: ensureVisible(false)
+-    Component.onCompleted: ensureVisible(false)
+-    onMaxViewYChanged: ensureVisible()
+ 
+     layer.enabled: true
+     layer.effect: Mask {
+         maskSource: mask
+     }
+ 
+-    Connections {
+-        function onLayoutYChanged(): void {
+-            root.ensureVisible();
+-        }
+-
+-        function onPreferredHeightChanged(): void {
+-            root.ensureVisible();
+-        }
+-
+-        target: root.activeWs?.LazyListView ?? null
+-    }
+-
+     Item {
+         id: mask
+ 
+@@ -90,7 +36,7 @@
+             radius: Tokens.rounding.full
+ 
+             gradient: Gradient {
+-                orientation: Gradient.Vertical
++                orientation: root.isHorizontal ? Gradient.Horizontal : Gradient.Vertical
+ 
+                 GradientStop {
+                     position: 0
+@@ -114,11 +60,13 @@
+         Rectangle {
+             anchors.top: parent.top
+             anchors.left: parent.left
+-            anchors.right: parent.right
++            anchors.right: root.isHorizontal ? undefined : parent.right
++            anchors.bottom: root.isHorizontal ? parent.bottom : undefined
+ 
+             radius: Tokens.rounding.full
+-            implicitHeight: parent.height / 2
+-            opacity: view.y < -Tokens.padding.extraSmall ? 0 : 1
++            implicitWidth: root.isHorizontal ? parent.width / 2 : 0
++            implicitHeight: root.isHorizontal ? 0 : parent.height / 2
++            opacity: root.scrollOffset > Tokens.padding.extraSmall ? 0 : 1
+ 
+             Behavior on opacity {
+                 Anim {
+@@ -128,13 +76,15 @@
+         }
+ 
+         Rectangle {
++            anchors.top: root.isHorizontal ? parent.top : undefined
+             anchors.bottom: parent.bottom
+-            anchors.left: parent.left
++            anchors.left: root.isHorizontal ? undefined : parent.left
+             anchors.right: parent.right
+ 
+             radius: Tokens.rounding.full
+-            implicitHeight: parent.height / 2
+-            opacity: view.y > -root.maxViewY + Tokens.padding.extraSmall ? 0 : 1
++            implicitWidth: root.isHorizontal ? parent.width / 2 : 0
++            implicitHeight: root.isHorizontal ? 0 : parent.height / 2
++            opacity: root.scrollOffset < root.maxScrollOffset - Tokens.padding.extraSmall ? 0 : 1
+ 
+             Behavior on opacity {
+                 Anim {
+@@ -143,92 +93,4 @@
+             }
+         }
+     }
+-
+-    LazyListView {
+-        id: view
+-
+-        anchors.left: parent.left
+-        anchors.right: parent.right
+-        implicitHeight: contentHeight
+-
+-        cullDelegates: false
+-        spacing: Tokens.spacing.small
+-        removeDuration: Tokens.anim.durations.expressiveDefaultEffects
+-
+-        onContentHeightChanged: root.ensureVisible()
+-
+-        model: ScriptModel {
+-            values: root.wsIds
+-        }
+-
+-        delegate: Workspace {
+-            activeWsId: root.activeSpecialId
+-            ws: modelData
+-            monitor: root.monitor
+-            offMonitorColour: Colours.palette.m3outline
+-            displayType: Config.bar.workspaces.specialDisplayType
+-            showWindows: Config.bar.workspaces.showWindowsOnSpecialWorkspaces
+-            iconRules: GlobalConfig.bar.workspaces.specialWorkspaceIcons
+-        }
+-
+-        Behavior on y {
+-            id: viewYBehavior
+-
+-            Anim {
+-                id: viewYAnim
+-
+-                type: Anim.FastEffects
+-            }
+-        }
+-    }
+-
+-    Loader {
+-        asynchronous: true
+-        anchors.left: view.left
+-        anchors.right: view.right
+-        active: Config.bar.workspaces.activeIndicator
+-
+-        sourceComponent: ActiveIndicator {
+-            activeWs: root.activeWs
+-            mask: view
+-            color: Colours.palette.m3tertiary
+-            contentColour: Colours.palette.m3onTertiary
+-        }
+-    }
+-
+-    MouseArea {
+-        property real startY
+-        property real startViewY
+-        property bool dragging
+-
+-        anchors.fill: parent
+-
+-        onPressed: event => {
+-            startY = event.y;
+-            startViewY = view.y;
+-            dragging = false;
+-        }
+-
+-        onPositionChanged: event => {
+-            if (!dragging && Math.abs(event.y - startY) > drag.threshold)
+-                dragging = true;
+-
+-            if (dragging)
+-                view.y = CUtils.clamp(startViewY + (event.y - startY), -root.maxViewY, 0);
+-        }
+-
+-        onClicked: event => {
+-            if (dragging)
+-                return;
+-
+-            const ws = view.itemAt(event.x, event.y - view.y) as Workspace;
+-            if (ws) {
+-                const match = Hypr.workspaces.values.find(w => w.id === ws.ws);
+-                if (match)
+-                    Hypr.toggleSpecial(Hypr.trimWsName(match.name));
+-            } else {
+-                Hypr.toggleSpecial("special");
+-            }
+-        }
+-    }
+ }
+--- a/modules/bar/components/workspaces/WorkspaceList.qml
++++ b/modules/bar/components/workspaces/WorkspaceList.qml
+@@ -0,0 +1,317 @@
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import Quickshell
++import Quickshell.Hyprland
++import Caelestia
++import Caelestia.Components
++import Caelestia.Config
++import qs.components
++import qs.services
++
++Item {
++    id: root
++
++    required property HyprlandMonitor monitor
++    required property var wsIds
++    required property int activeWsId
++    required property int activeIndex
++    property int groupOffset: 0
++    property bool isHorizontal: false
++    property bool special: false
++    property real maxWidth: width
++
++    readonly property real spacing: special ? Tokens.spacing.small : Tokens.spacing.extraSmall
++    readonly property real itemSize: Tokens.sizes.bar.innerWidth - Tokens.padding.small
++    readonly property real contentLength: isHorizontal ? ((view.item as Item)?.implicitWidth ?? 0) : ((view.item as LazyListView)?.layoutHeight ?? 0)
++    readonly property real maxScrollOffset: Math.max(0, contentLength - (isHorizontal ? width : height))
++    readonly property Workspace activeWs: workspaces[activeIndex] ?? null
++    readonly property int maxHorizontalWindowIcons: {
++        const max = Config.bar.workspaces.maxWindowIcons;
++        if (!isHorizontal || max <= 0 || !(special ? Config.bar.workspaces.showWindowsOnSpecialWorkspaces : Config.bar.workspaces.showWindows))
++            return 0;
++
++        const count = wsIds.length;
++        const labels = count * itemSize + Math.max(0, count - 1) * spacing; // upper bound: occupied workspaces drop their shape
++        if (count === 0 || maxWidth <= labels)
++            return 0;
++
++        const demands = [];
++        let high = 0;
++        for (let i = 0; i < count; i++) {
++            const ws = !special && Config.bar.workspaces.showUnoccupied ? groupOffset + i + 1 : wsIds[i];
++            const item = workspaces[i];
++            const toplevels = item?.ws === ws ? item.toplevels : Hypr.toplevelsForWs(ws, GlobalConfig.bar.workspaces.ignoredTags);
++            const demand = Math.min(max, toplevels.length);
++            if (demand > 0) {
++                demands.push(demand);
++                high = Math.max(high, demand);
++            }
++        }
++
++        const available = maxWidth - labels - demands.length * Tokens.spacing.extraSmall / 2;
++        const slots = Math.max(0, Math.floor(available / (itemSize * 2 / 3)));
++        // Preserve a uniform cap: spare width does not favour earlier workspaces.
++        let low = 0;
++        while (low < high) {
++            const cap = Math.floor((low + high + 1) / 2);
++            let needed = 0;
++            for (const demand of demands)
++                needed += Math.min(demand, cap);
++            if (needed <= slots)
++                low = cap;
++            else
++                high = cap - 1;
++        }
++        return low;
++    }
++
++    property var workspaces: []
++    property real scrollOffset: 0
++    property bool animateScroll: true
++
++    function updateItems(): void {
++        workspaces = wsIds.map((_, i) => isHorizontal ? (view.item as HorizontalView)?.itemAtIndex(i) ?? null : (view.item as LazyListView)?.itemAtIndex(i) ?? null);
++        Qt.callLater(ensureVisible);
++    }
++
++    function ensureVisible(animate = true): void {
++        let target = scrollOffset;
++        if (activeWs) {
++            const start = activeWs.layoutStart;
++            const end = start + activeWs.layoutLength;
++            const extent = isHorizontal ? width : height;
++            if (start < target)
++                target = start;
++            else if (end > target + extent)
++                target = end - extent;
++        }
++        animateScroll = animate;
++        scrollOffset = CUtils.clamp(target, 0, maxScrollOffset);
++        animateScroll = true;
++    }
++
++    implicitWidth: isHorizontal ? contentLength : itemSize
++    implicitHeight: isHorizontal ? itemSize : contentLength
++    clip: true
++
++    onWsIdsChanged: Qt.callLater(updateItems)
++    onActiveWsChanged: Qt.callLater(ensureVisible)
++    onContentLengthChanged: Qt.callLater(ensureVisible)
++    onWidthChanged: ensureVisible(false)
++    onHeightChanged: ensureVisible(false)
++
++    ScriptModel {
++        id: workspaceModel
++
++        values: root.wsIds
++    }
++
++    Connections {
++        function onRowsMoved(): void {
++            Qt.callLater(root.updateItems);
++        }
++
++        target: workspaceModel
++    }
++
++    Connections {
++        function onLayoutStartChanged(): void {
++            Qt.callLater(root.ensureVisible);
++        }
++
++        function onLayoutLengthChanged(): void {
++            Qt.callLater(root.ensureVisible);
++        }
++
++        target: root.activeWs
++    }
++
++    Component {
++        id: workspaceDelegate
++
++        Workspace {
++            activeWsId: root.activeWsId
++            ws: !root.special && Config.bar.workspaces.showUnoccupied ? root.groupOffset + index + 1 : modelData
++            monitor: root.monitor
++            isHorizontal: parent instanceof HorizontalView
++            maxHorizontalWindowIcons: root.maxHorizontalWindowIcons
++            offMonitorColour: root.special ? Colours.palette.m3outline : Colours.palette.m3outlineVariant
++            displayType: root.special ? Config.bar.workspaces.specialDisplayType : Config.bar.workspaces.displayType
++            showWindows: root.special ? Config.bar.workspaces.showWindowsOnSpecialWorkspaces : Config.bar.workspaces.showWindows
++            iconRules: root.special ? GlobalConfig.bar.workspaces.specialWorkspaceIcons : GlobalConfig.bar.workspaces.workspaceIcons
++            activeLabel: root.special ? "" : Config.bar.workspaces.activeLabel
++            occupiedLabel: root.special ? "" : Config.bar.workspaces.occupiedLabel
++            label: root.special ? "" : Config.bar.workspaces.label
++        }
++    }
++
++    Item {
++        id: content
++
++        x: root.isHorizontal ? -root.scrollOffset : 0
++        y: root.isHorizontal ? 0 : -root.scrollOffset
++        width: root.isHorizontal ? root.contentLength : root.width
++        height: root.isHorizontal ? root.height : root.contentLength
++
++        Loader {
++            asynchronous: true
++            anchors.fill: parent
++            active: opacity > 0
++            opacity: !root.special && Config.bar.workspaces.occupiedBg ? 1 : 0
++
++            sourceComponent: OccupiedBg {
++                workspaces: root.workspaces
++                wsSpacing: root.spacing
++                isHorizontal: root.isHorizontal
++            }
++
++            Behavior on opacity {
++                Anim {
++                    type: Anim.DefaultEffects
++                }
++            }
++        }
++
++        Loader {
++            id: view
++
++            anchors.fill: parent
++            sourceComponent: root.isHorizontal ? horizontalView : verticalView
++            onLoaded: Qt.callLater(root.updateItems)
++        }
++
++        Loader {
++            asynchronous: true
++            anchors.fill: parent
++            active: opacity > 0
++            opacity: !root.special && !Config.bar.workspaces.showUnoccupied ? 1 : 0
++
++            sourceComponent: GapMarkers {
++                workspaces: root.workspaces
++                wsSpacing: root.spacing
++                isHorizontal: root.isHorizontal
++            }
++
++            Behavior on opacity {
++                Anim {
++                    type: Anim.DefaultEffects
++                }
++            }
++        }
++
++        Loader {
++            asynchronous: true
++            anchors.left: root.isHorizontal ? undefined : parent.left
++            anchors.right: root.isHorizontal ? undefined : parent.right
++            anchors.top: root.isHorizontal ? parent.top : undefined
++            anchors.bottom: root.isHorizontal ? parent.bottom : undefined
++            active: Config.bar.workspaces.activeIndicator && !!view.item
++
++            sourceComponent: ActiveIndicator {
++                activeWs: root.activeWs
++                mask: view.item as Item
++                isHorizontal: root.isHorizontal
++                color: root.special ? Colours.palette.m3tertiary : Colours.palette.m3primary
++                contentColour: root.special ? Colours.palette.m3onTertiary : Colours.palette.m3onPrimary
++            }
++        }
++    }
++
++    Component {
++        id: horizontalView
++
++        HorizontalView {}
++    }
++
++    Component {
++        id: verticalView
++
++        LazyListView {
++            spacing: root.spacing
++            cullDelegates: false
++            model: workspaceModel
++            delegate: workspaceDelegate
++            removeDuration: Tokens.anim.durations.expressiveDefaultEffects
++            onItemsDirtyChanged: Qt.callLater(root.updateItems)
++        }
++    }
++
++    MouseArea {
++        id: mouse
++
++        property real startAlong
++        property real startOffset
++        property bool dragging
++
++        anchors.fill: parent
++
++        onPressed: event => {
++            startAlong = root.isHorizontal ? event.x : event.y;
++            startOffset = root.scrollOffset;
++            dragging = false;
++        }
++
++        onPositionChanged: event => {
++            if (!pressed || (!root.special && !root.isHorizontal))
++                return;
++            const delta = (root.isHorizontal ? event.x : event.y) - startAlong;
++            if (!dragging && Math.abs(delta) > drag.threshold)
++                dragging = true;
++            if (dragging)
++                root.scrollOffset = CUtils.clamp(startOffset - delta, 0, root.maxScrollOffset);
++        }
++
++        onClicked: event => {
++            if (dragging)
++                return;
++            const list = view.item as Item;
++            const point = mapToItem(list, event.x, event.y);
++            const workspace = root.isHorizontal ? list.childAt(point.x, point.y) as Workspace : (list as LazyListView).itemAt(point.x, point.y) as Workspace;
++            if (root.special) {
++                const match = Hypr.workspaces.values.find(w => w.id === workspace?.ws);
++                Hypr.toggleSpecial(match ? Hypr.trimWsName(match.name) : "special");
++            } else if (workspace) {
++                if (Hypr.activeWsId !== workspace.ws)
++                    Hypr.focusWorkspace(workspace.ws);
++                else
++                    Hypr.toggleSpecial("special");
++            }
++        }
++    }
++
++    Behavior on scrollOffset {
++        enabled: root.animateScroll && !mouse.dragging
++
++        Anim {}
++    }
++
++    component HorizontalView: Row {
++        function itemAtIndex(index: int): Workspace {
++            return repeater.itemAt(index) as Workspace;
++        }
++
++        spacing: root.spacing
++
++        move: Transition {
++            id: moveTransition
++
++            ScriptAction {
++                script: moveTransition.ViewTransition.item.layoutX = moveTransition.ViewTransition.destination.x
++            }
++
++            Anim {
++                properties: "x"
++            }
++        }
++
++        AnimatedRepeater {
++            id: repeater
++
++            model: workspaceModel
++            delegate: workspaceDelegate
++            removeDuration: Tokens.anim.durations.expressiveDefaultEffects
++            onCountChanged: Qt.callLater(root.updateItems)
++        }
++    }
++}
+--- a/modules/bar/components/workspaces/Workspace.qml
++++ b/modules/bar/components/workspaces/Workspace.qml
+@@ -21,6 +21,8 @@
+     required property int ws
+     required property HyprlandMonitor monitor
+     readonly property Item windowsItem: windows // read by ActiveIndicator to draw the icons uncoloured
++    property bool isHorizontal: false
++    property int maxHorizontalWindowIcons: 0
+ 
+     required property int displayType
+     required property bool showWindows
+@@ -31,7 +33,8 @@
+ 
+     readonly property list<HyprlandToplevel> toplevels: Hypr.toplevelsForWs(ws, GlobalConfig.bar.workspaces.ignoredTags)
+     readonly property bool isOccupied: toplevels.length > 0
+-    readonly property bool hasWindows: isOccupied && showWindows && Config.bar.workspaces.maxWindowIcons > 0
++    readonly property int shownWindowCount: showWindows ? Math.max(0, Math.min(toplevels.length, isHorizontal ? maxHorizontalWindowIcons : Config.bar.workspaces.maxWindowIcons)) : 0
++    readonly property bool hasWindows: shownWindowCount > 0
+     readonly property bool focused: activeWsId === ws
+     readonly property list<int> focusedShapeList: [MaterialShape.Slanted, MaterialShape.Oval, MaterialShape.Pill, MaterialShape.Triangle, MaterialShape.Arrow, MaterialShape.Diamond, MaterialShape.Pentagon, MaterialShape.Gem, MaterialShape.VerySunny, MaterialShape.Sunny, MaterialShape.Cookie4Sided, MaterialShape.Cookie6Sided, MaterialShape.Cookie7Sided, MaterialShape.Cookie9Sided, MaterialShape.Cookie12Sided, MaterialShape.Clover4Leaf, MaterialShape.SoftBurst, MaterialShape.Ghostish]
+ 
+@@ -50,6 +53,17 @@
+         return Colours.layer(Colours.palette.m3outlineVariant, 2);
+     }
+ 
++    readonly property real itemSize: Tokens.sizes.bar.innerWidth - Tokens.padding.small
++    readonly property real windowIconSize: itemSize * 2 / 3
++    readonly property real horizontalWindowsWidth: shownWindowCount * windowIconSize
++    readonly property bool adding: isHorizontal ? AnimatedRepeater.adding : LazyListView.adding
++    readonly property bool removing: isHorizontal ? AnimatedRepeater.removing : LazyListView.removing
++    // Row publishes its destination before animating x; initial/add positions are immediate.
++    property real layoutX: x
++    readonly property real layoutStart: isHorizontal ? layoutX : LazyListView.layoutY
++    readonly property real layoutLength: isHorizontal ? implicitWidth : LazyListView.preferredHeight
++    readonly property real visibleLength: isHorizontal ? width : LazyListView.visibleHeight
++
+     function updateShape(): void {
+         const shape = indicator.item as MaterialShape;
+         if (!shape)
+@@ -61,11 +75,19 @@
+             shape.shape = Qt.binding(() => isOccupied ? MaterialShape.Square : MaterialShape.Circle);
+     }
+ 
+-    anchors.horizontalCenter: parent?.horizontalCenter
+-    LazyListView.preferredHeight: LazyListView.removing ? 0 : layout.implicitHeight + (hasWindows ? Tokens.padding.extraSmall / 2 : 0)
+-    LazyListView.visibleHeight: LazyListView.preferredHeight
++    anchors.horizontalCenter: isHorizontal ? undefined : parent?.horizontalCenter
++    anchors.verticalCenter: isHorizontal ? parent?.verticalCenter : undefined
++
++    LazyListView.preferredHeight: isHorizontal ? itemSize : (LazyListView.removing ? 0 : layout.implicitHeight + (hasWindows ? Tokens.padding.extraSmall / 2 : 0))
++    LazyListView.visibleHeight: isHorizontal ? itemSize : LazyListView.preferredHeight
++
++    width: isHorizontal ? (removing ? 0 : implicitWidth) : undefined
++    height: isHorizontal ? itemSize : undefined
+ 
+-    opacity: LazyListView.removing || LazyListView.adding ? 0 : 1
++    implicitWidth: isHorizontal && hasWindows ? Math.max(itemSize, horizontalWindowsWidth + Tokens.padding.extraSmall) : itemSize
++    implicitHeight: isHorizontal ? itemSize : layout.implicitHeight
++
++    opacity: removing || adding ? 0 : 1
+ 
+     onFocusedChanged: updateShape()
+     Component.onCompleted: updateShape()
+@@ -75,7 +97,7 @@
+     }
+ 
+     Behavior on y {
+-        enabled: root.LazyListView.ready
++        enabled: !root.isHorizontal && root.LazyListView.ready
+ 
+         Anim {}
+     }
+@@ -90,7 +112,7 @@
+         id: shapeComponent
+ 
+         MaterialShape {
+-            implicitSize: Tokens.sizes.bar.innerWidth - Tokens.padding.small
++            implicitSize: root.itemSize
+ 
+             color: root.fgColour
+             scale: root.focused ? 2 / 3 : root.isOccupied ? 1 / 3 : 1 / 4
+@@ -103,7 +125,9 @@
+             }
+ 
+             Behavior on scale {
+-                Anim {}
++                Anim {
++                    type: Anim.DefaultSpatial
++                }
+             }
+         }
+     }
+@@ -112,7 +136,10 @@
+         id: textComponent
+ 
+         StyledText {
++            height: root.itemSize
++            width: root.itemSize
+             animate: true
++            elide: Text.ElideRight
+             text: {
+                 if (root.focused) {
+                     const label = root.activeLabel;
+@@ -141,7 +168,8 @@
+                 return wsName;
+             }
+             color: root.fgColour
+-            verticalAlignment: Qt.AlignVCenter
++            horizontalAlignment: Text.AlignHCenter
++            verticalAlignment: Text.AlignVCenter
+             font.family: Tokens.font.workspaces
+         }
+     }
+@@ -154,7 +182,8 @@
+             grade: 25
+             text: iconCacher.icon
+             color: root.fgColour
+-            verticalAlignment: Qt.AlignVCenter
++            horizontalAlignment: Text.AlignHCenter
++            verticalAlignment: Text.AlignVCenter
+ 
+             WsIconCacher {
+                 id: iconCacher
+@@ -174,19 +203,70 @@
+         }
+     }
+ 
+-    ColumnLayout {
++    Component {
++        id: windowDelegate
++
++        // The app's own icon instead of a generic category glyph, so each window is recognisable
++        Item {
++            id: win
++
++            required property HyprlandToplevel modelData
++            required property int index
++            // GNOME Terminal's window class matches no desktop entry, so its icon would not be found
++            readonly property string appClass: {
++                const cls = modelData?.lastIpcObject.class ?? "";
++                return cls === "gnome-terminal-server" ? "org.gnome.Terminal" : cls;
++            }
++
++            implicitWidth: root.isHorizontal ? root.windowIconSize : Tokens.sizes.bar.innerWidth
++            implicitHeight: root.isHorizontal ? root.itemSize : icon.implicitSize + Tokens.padding.extraSmall
++            width: root.isHorizontal && AnimatedRepeater.removing ? 0 : implicitWidth
++            height: implicitHeight
++            opacity: {
++                if (root.isHorizontal ? AnimatedRepeater.adding || AnimatedRepeater.removing : LazyListView.adding || LazyListView.removing)
++                    return 0;
++                return root.onOtherMonitor ? 0.5 : 1;
++            }
++
++            IconImage {
++                id: icon
++
++                anchors.centerIn: parent
++                asynchronous: true
++                implicitSize: root.isHorizontal ? 16 : 14
++                source: Icons.getAppIcon(win.appClass, "application-x-executable")
++            }
++
++            Behavior on opacity {
++                Anim {
++                    type: Anim.DefaultEffects
++                }
++            }
++
++            Behavior on y {
++                enabled: !root.isHorizontal
++
++                Anim {}
++            }
++        }
++    }
++
++    GridLayout {
+         id: layout
+ 
+         anchors.fill: parent
+-        spacing: 0
++        columns: root.isHorizontal ? 2 : 1
++        columnSpacing: 0
++        rowSpacing: 0
+ 
+         Loader {
+             id: indicator
+ 
+-            Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
++            Layout.alignment: root.isHorizontal ? Qt.AlignVCenter : (Qt.AlignHCenter | Qt.AlignTop)
+             // A workspace with windows shows only their icons; the shape is left for empty workspaces
+-            Layout.preferredHeight: root.hasWindows ? 0 : Tokens.sizes.bar.innerWidth - Tokens.padding.small
+             visible: !root.hasWindows
++            Layout.preferredHeight: root.hasWindows ? 0 : root.itemSize
++            Layout.preferredWidth: root.itemSize
+             sourceComponent: {
+                 if (root.displayType === BarWorkspaceDisplay.Icons)
+                     return iconLoaderComponent;
+@@ -202,69 +282,56 @@
+             id: windows
+ 
+             asynchronous: true
++            active: root.showWindows && (root.isHorizontal ? root.maxHorizontalWindowIcons : Config.bar.workspaces.maxWindowIcons) > 0
++            visible: active
+ 
+-            Layout.fillWidth: true
+-            // Half the workspace's extra padding above the icons and half below, so they sit centred in the highlight
+-            Layout.topMargin: root.hasWindows ? Tokens.padding.extraSmall / 2 : 0
+-            Layout.preferredHeight: root.hasWindows && item ? (item as LazyListView).layoutHeight : 0
++            Layout.fillWidth: !root.isHorizontal
++            Layout.alignment: root.isHorizontal ? Qt.AlignCenter : Qt.AlignVCenter
++            Layout.topMargin: !root.isHorizontal && root.hasWindows ? Tokens.padding.extraSmall / 2 : 0
++            Layout.preferredWidth: root.isHorizontal ? root.horizontalWindowsWidth : root.itemSize
++            Layout.preferredHeight: root.isHorizontal ? root.itemSize : root.hasWindows && item ? (item as LazyListView).layoutHeight : 0
+ 
+-            visible: active
+-            active: root.showWindows && Config.bar.workspaces.maxWindowIcons > 0
++            sourceComponent: root.isHorizontal ? horizontalWindows : verticalWindows
++        }
++    }
+ 
+-            sourceComponent: LazyListView {
+-                spacing: 0
+-                implicitHeight: contentHeight
+-                cullDelegates: false
+-                removeDuration: Tokens.anim.durations.expressiveDefaultEffects
++    Component {
++        id: verticalWindows
++
++        LazyListView {
++            spacing: 0
++            implicitHeight: contentHeight
++            cullDelegates: false
++            removeDuration: Tokens.anim.durations.expressiveDefaultEffects
++            model: ScriptModel {
++                values: Array.from({
++                    length: root.shownWindowCount
++                }, (_, i) => root.toplevels[i])
++            }
++            delegate: windowDelegate
++        }
++    }
++
++    Component {
++        id: horizontalWindows
+ 
++        Row {
++            spacing: 0
++
++            move: Transition {
++                Anim {
++                    properties: "x"
++                }
++            }
++
++            AnimatedRepeater {
+                 model: ScriptModel {
+-                    values: {
+-                        const windows = root.toplevels;
+-                        const maxIcons = root.Config.bar.workspaces.maxWindowIcons;
+-                        return maxIcons > 0 ? windows.slice(0, maxIcons) : windows;
+-                    }
+-                }
+-
+-                // The app's own icon instead of a generic category glyph, so each window is recognisable
+-                delegate: Item {
+-                    id: win
+-
+-                    required property var modelData
+-                    required property int index // Needed, LazyListView will fail to set it if it doesn't exist
+-                    // GNOME Terminal's window class matches no desktop entry, so its icon would not be found
+-                    readonly property string appClass: {
+-                        const cls = modelData.lastIpcObject.class ?? "";
+-                        return cls === "gnome-terminal-server" ? "org.gnome.Terminal" : cls;
+-                    }
+-
+-                    implicitWidth: Tokens.sizes.bar.innerWidth
+-                    implicitHeight: icon.implicitSize + Tokens.padding.extraSmall
+-
+-                    opacity: {
+-                        if (LazyListView.adding || LazyListView.removing)
+-                            return 0;
+-                        return root.onOtherMonitor ? 0.5 : 1;
+-                    }
+-
+-                    IconImage {
+-                        id: icon
+-
+-                        anchors.centerIn: parent
+-                        asynchronous: true
+-                        implicitSize: 14
+-                        source: Icons.getAppIcon(win.appClass, "application-x-executable")
+-                    }
+-
+-                    Behavior on opacity {
+-                        Anim {
+-                            type: Anim.DefaultEffects
+-                        }
+-                    }
+-
+-                    Behavior on y {
+-                        Anim {}
+-                    }
++                    values: Array.from({
++                        length: root.shownWindowCount
++                    }, (_, i) => root.toplevels[i])
+                 }
++                delegate: windowDelegate
++                removeDuration: Tokens.anim.durations.expressiveDefaultEffects
+             }
+         }
+     }
+--- a/modules/bar/components/workspaces/Workspaces.qml
++++ b/modules/bar/components/workspaces/Workspaces.qml
+@@ -5,7 +5,6 @@
+ import Quickshell
+ import Quickshell.Hyprland
+ import Caelestia
+-import Caelestia.Components
+ import Caelestia.Config
+ import qs.components
+ import qs.services
+@@ -15,13 +14,14 @@
+ 
+     required property ShellScreen screen
+     required property bool fullscreen
++    property bool isHorizontal: false
++    property real maxWidth: screen.width * 0.4
+ 
+     readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
+-    readonly property bool onSpecial: monitor?.lastIpcObject.specialWorkspace?.name !== ""
+-    readonly property int activeWsId: monitor.activeWorkspace?.id ?? 1
++    readonly property bool onSpecial: !!monitor?.lastIpcObject.specialWorkspace?.name
++    readonly property int activeWsId: monitor?.activeWorkspace?.id ?? 1
+     readonly property int activeWsIdx: workspaceIndex(activeWsId)
+     readonly property int shown: Math.max(1, Config.bar.workspaces.shown)
+-
+     readonly property var wsIds: {
+         if (Config.bar.workspaces.showUnoccupied)
+             return Array.from({
+@@ -40,33 +40,19 @@
+ 
+         return workspaces.slice(start, end).map(w => w.id);
+     }
+-
+-    readonly property var workspaces: {
+-        CUtils.dependency(workspaces.itemsDirty);
+-        return wsIds.map(id => workspaces.itemAtIndex(workspaceIndex(id)));
+-    }
+-
+-    // Only relevant for when showUnoccupied is true
+-    readonly property int groupOffset: {
+-        if (!Config.bar.workspaces.showUnoccupied)
+-            return 0;
+-        return Math.floor((activeWsId - 1) / shown) * shown;
+-    }
++    readonly property int groupOffset: Config.bar.workspaces.showUnoccupied ? Math.floor((activeWsId - 1) / shown) * shown : 0
+ 
+     property real blur: onSpecial ? 1 : 0
++    property real contentWidth: view.implicitWidth + Tokens.padding.extraSmall * 2
+ 
+     function workspaceIndex(id: int): int {
+         if (!Config.bar.workspaces.showUnoccupied)
+             return wsIds.indexOf(id);
+-
+-        let index = id - 1;
+-        while (index < 0)
+-            index += shown;
+-        return index % shown;
++        return ((id - 1) % shown + shown) % shown;
+     }
+ 
+-    implicitWidth: Tokens.sizes.bar.innerWidth
+-    implicitHeight: workspaces.layoutHeight + workspaces.anchors.margins * 2
++    implicitWidth: isHorizontal ? Math.max(0, Math.min(maxWidth, contentWidth)) : Tokens.sizes.bar.innerWidth
++    implicitHeight: isHorizontal ? Tokens.sizes.bar.innerWidth : view.implicitHeight + Tokens.padding.extraSmall * 2
+ 
+     color: Colours.tPalette.m3surfaceContainer
+     radius: Tokens.rounding.full
+@@ -84,102 +70,20 @@
+             blurMax: 32
+         }
+ 
+-        Loader {
+-            asynchronous: true
+-            opacity: Config.bar.workspaces.occupiedBg ? 1 : 0
+-            active: opacity > 0
+-
+-            anchors.fill: parent
+-            anchors.margins: Tokens.padding.extraSmall
+-
+-            sourceComponent: OccupiedBg {
+-                workspaces: root.workspaces
+-                wsSpacing: workspaces.spacing
+-            }
+-
+-            Behavior on opacity {
+-                Anim {
+-                    type: Anim.DefaultEffects
+-                }
+-            }
+-        }
+-
+-        LazyListView {
+-            id: workspaces
+-
+-            anchors.left: parent.left
+-            anchors.right: parent.right
+-            anchors.top: parent.top
+-            anchors.margins: Tokens.padding.extraSmall
+-            implicitHeight: contentHeight
+-
+-            spacing: Tokens.spacing.extraSmall
+-            removeDuration: Tokens.anim.durations.expressiveDefaultEffects
++        WorkspaceList {
++            id: view
+ 
+-            model: ScriptModel {
+-                values: root.wsIds
+-            }
+-
+-            delegate: Workspace {
+-                activeWsId: root.activeWsId
+-                ws: Config.bar.workspaces.showUnoccupied ? root.groupOffset + index + 1 : modelData
+-                monitor: root.monitor
+-
+-                displayType: Config.bar.workspaces.displayType
+-                showWindows: Config.bar.workspaces.showWindows
+-                iconRules: GlobalConfig.bar.workspaces.workspaceIcons
+-                activeLabel: Config.bar.workspaces.activeLabel
+-                occupiedLabel: Config.bar.workspaces.occupiedLabel
+-                label: Config.bar.workspaces.label
+-            }
+-        }
+-
+-        Loader {
+-            asynchronous: true
+-            opacity: Config.bar.workspaces.showUnoccupied ? 0 : 1
+-            active: opacity > 0
+-
+-            anchors.fill: parent
+-            anchors.margins: Tokens.padding.extraSmall
+-
+-            sourceComponent: GapMarkers {
+-                workspaces: root.workspaces
+-                wsSpacing: workspaces.spacing
+-            }
+-
+-            Behavior on opacity {
+-                Anim {
+-                    type: Anim.DefaultEffects
+-                }
+-            }
+-        }
+-
+-        Loader {
+-            asynchronous: true
+-            anchors.left: workspaces.left
+-            anchors.right: workspaces.right
+-            active: Config.bar.workspaces.activeIndicator
+-
+-            sourceComponent: ActiveIndicator {
+-                activeWs: {
+-                    CUtils.dependency(workspaces.itemsDirty);
+-                    return workspaces.itemAtIndex(root.activeWsIdx) as Workspace;
+-                }
+-                mask: workspaces
+-            }
+-        }
+-
+-        MouseArea {
+-            anchors.fill: workspaces
+-            onClicked: event => {
+-                const ws = (workspaces.itemAt(event.x, event.y) as Workspace)?.ws;
+-                if (!ws)
+-                    return;
+-                if (Hypr.activeWsId !== ws)
+-                    Hypr.focusWorkspace(ws);
+-                else
+-                    Hypr.toggleSpecial("special");
+-            }
++            x: Tokens.padding.extraSmall
++            y: Tokens.padding.extraSmall
++            width: Math.max(0, parent.width - Tokens.padding.extraSmall * 2)
++            height: Math.max(0, parent.height - Tokens.padding.extraSmall * 2)
++            maxWidth: Math.max(0, root.maxWidth - Tokens.padding.extraSmall * 2)
++            monitor: root.monitor
++            wsIds: root.wsIds
++            activeWsId: root.activeWsId
++            activeIndex: root.activeWsIdx
++            groupOffset: root.groupOffset
++            isHorizontal: root.isHorizontal
+         }
+ 
+         Behavior on scale {
+@@ -194,8 +98,6 @@
+     }
+ 
+     Loader {
+-        id: specialWs
+-
+         anchors.fill: parent
+ 
+         asynchronous: true
+@@ -210,10 +112,12 @@
+             }
+ 
+             SpecialWorkspaces {
+-                anchors.fill: parent
+-                anchors.margins: Tokens.padding.extraSmall
++                x: Tokens.padding.extraSmall
++                y: Tokens.padding.extraSmall
++                width: Math.max(0, parent.width - Tokens.padding.extraSmall * 2)
++                height: Math.max(0, parent.height - Tokens.padding.extraSmall * 2)
+                 monitor: root.monitor
+-
++                isHorizontal: root.isHorizontal
+                 scale: 0.5
+                 Component.onCompleted: scale = Qt.binding(() => root.onSpecial ? 1 : 0.5)
+ 
+@@ -239,4 +143,8 @@
+     Behavior on implicitHeight {
+         Anim {}
+     }
++
++    Behavior on contentWidth {
++        Anim {}
++    }
+ }
+--- a/modules/bar/popouts/ClipWrapper.qml
++++ b/modules/bar/popouts/ClipWrapper.qml
+@@ -3,27 +3,45 @@
+ import QtQuick
+ import Quickshell
+ import qs.components
+-import qs.modules.bar.popouts // Need to import this module so the Wrapper type is the same as others
++import qs.utils
++import qs.modules.bar.popouts
+ 
+ Item {
+     id: root
+ 
+     required property ShellScreen screen
+     required property real borderThickness
++    required property string position
++
++    readonly property bool isHorizontal: BarPosition.isHorizontal(position)
+ 
+     readonly property alias content: content
+-    property real offsetScale: x > 0 || content.hasCurrent ? 0 : 1
++    property real offsetScale: content.isDetached || content.hasCurrent ? 0 : 1
+ 
+     visible: width > 0 && height > 0
+     clip: true
+ 
+-    implicitWidth: content.implicitWidth * (1 - offsetScale)
+-    implicitHeight: content.implicitHeight
++    implicitWidth: isHorizontal ? content.implicitWidth : (content.implicitWidth * (1 - offsetScale))
++    implicitHeight: isHorizontal ? (content.implicitHeight * (1 - offsetScale)) : content.implicitHeight
++
++    x: {
++        if (content.isDetached)
++            return (parent.width - content.nonAnimWidth) / 2;
++        if (!isHorizontal)
++            return BarPosition.isRight(position) ? (parent.width - width) : 0;
++
++        const off = content.currentCenter - borderThickness - content.nonAnimWidth / 2;
++        const diff = parent.width - Math.floor(off + content.nonAnimWidth);
++        if (diff < 0)
++            return off + diff;
++        return Math.max(off, 0);
++    }
+ 
+-    x: content.isDetached ? (parent.width - content.nonAnimWidth) / 2 : 0
+     y: {
+         if (content.isDetached)
+             return (parent.height - content.nonAnimHeight) / 2;
++        if (isHorizontal)
++            return BarPosition.isBottom(position) ? (parent.height - height) : 0;
+ 
+         const off = content.currentCenter - borderThickness - content.nonAnimHeight / 2;
+         const diff = parent.height - Math.floor(off + content.nonAnimHeight);
+@@ -37,6 +55,8 @@
+     }
+ 
+     Behavior on x {
++        enabled: !BarPosition.isRight(root.position) || content.isDetached
++
+         Anim {
+             duration: content.animLength
+             easing: content.animCurve
+@@ -44,7 +64,7 @@
+     }
+ 
+     Behavior on y {
+-        enabled: root.offsetScale < 1
++        enabled: root.offsetScale < 1 && (!BarPosition.isBottom(root.position) || content.isDetached)
+ 
+         Anim {
+             duration: content.animLength
+@@ -58,8 +78,17 @@
+         screen: root.screen
+         offsetScale: root.offsetScale
+ 
+-        anchors.verticalCenter: parent.verticalCenter
+-        anchors.left: parent.left
+-        anchors.leftMargin: (-implicitWidth - 5) * root.offsetScale
++        x: {
++            if (root.isHorizontal)
++                return (parent.width - width) / 2;
++            const slide = (-implicitWidth - 5) * root.offsetScale;
++            return BarPosition.isRight(root.position) ? parent.width - width - slide : slide;
++        }
++        y: {
++            if (!root.isHorizontal)
++                return (parent.height - height) / 2;
++            const slide = (-implicitHeight - 5) * root.offsetScale;
++            return BarPosition.isBottom(root.position) ? parent.height - height - slide : slide;
++        }
+     }
+ }
+--- a/modules/drawers/ContentWindow.qml
++++ b/modules/drawers/ContentWindow.qml
+@@ -11,6 +11,7 @@
+ import qs.components
+ import qs.components.containers
+ import qs.services
++import qs.utils
+ import qs.modules.bar
+ 
+ StyledWindow {
+@@ -55,7 +56,7 @@
+         for (const panel of ["dashboard", "launcher", "session", "sidebar"])
+             if (contentItem.Config[panel].enabled)
+                 thresholds.push(contentItem.Config[panel].dragThreshold);
+-        return Math.max(...thresholds);
++        return thresholds.length ? Math.max(...thresholds) : 0;
+     }
+ 
+     onHasFullscreenChanged: {
+@@ -88,16 +89,20 @@
+     Region {
+         id: emptyRegion
+ 
+-        x: panels.notifications.x + bar.implicitWidth
+-        y: panels.notifications.y + root.borderThickness
+-        width: panels.notifications.width
+-        height: panels.notifications.height
++        readonly property rect bounds: panels.notificationsRect
++
++        x: bounds.x
++        y: bounds.y
++        width: bounds.width
++        height: bounds.height
+ 
+         Region {
+-            x: root.width - width
+-            y: panels.osdWrapper.y + root.borderThickness
+-            width: panels.osdWrapper.width * (1 - panels.osd.offsetScale) + root.borderThickness
+-            height: panels.osd.height
++            readonly property rect bounds: panels.osdRect
++
++            x: bounds.x
++            y: bounds.y
++            width: bounds.width
++            height: bounds.height
+         }
+     }
+ 
+@@ -168,10 +173,10 @@
+             anchors.margins: -50 // Make border thicker to smooth out bulge from closed drawers
+             group: blobGroup
+             radius: root.borderRounding
+-            borderLeft: bar.implicitWidth - anchors.margins - root.sdfBorderOffset
+-            borderRight: root.borderThickness - anchors.margins - root.sdfBorderOffset
+-            borderTop: root.borderThickness - anchors.margins - root.sdfBorderOffset
+-            borderBottom: root.borderThickness - anchors.margins - root.sdfBorderOffset
++            borderLeft: (BarPosition.isLeft(bar.position) ? bar.implicitWidth : root.borderThickness) - anchors.margins - root.sdfBorderOffset
++            borderRight: (BarPosition.isRight(bar.position) ? bar.implicitWidth : root.borderThickness) - anchors.margins - root.sdfBorderOffset
++            borderTop: (BarPosition.isTop(bar.position) ? bar.implicitHeight : root.borderThickness) - anchors.margins - root.sdfBorderOffset
++            borderBottom: (BarPosition.isBottom(bar.position) ? bar.implicitHeight : root.borderThickness) - anchors.margins - root.sdfBorderOffset
+         }
+ 
+         PanelBg {
+@@ -191,29 +196,30 @@
+         PanelBg {
+             id: sessionBg
+ 
+-            panel: panels.sessionWrapper
++            panel: panels.session
+             deformAmount: 0.2
+-            x: panels.sessionWrapper.x + panels.session.x + bar.implicitWidth
+-            implicitWidth: panels.session.width
+         }
+ 
+         PanelBg {
+             id: sidebarBg
+ 
++            readonly property real joinRadius: Math.max(0, Math.min(1, panels.sidebar.offsetScale / 0.3)) * radius
++
+             panel: panels.sidebar
+             deformAmount: 0.03
+             implicitHeight: panel.height * (1 / rawDeformMatrix.m22) + 2
+             exclude: panels.sidebar.offsetScale > 0.08 ? [] : [utilsBg]
+-            bottomLeftRadius: Math.max(0, Math.min(1, panels.sidebar.offsetScale / 0.3)) * radius
++            topLeftRadius: !panels.barOnRight && panels.barOnBottom ? joinRadius : radius
++            bottomLeftRadius: !panels.barOnRight && !panels.barOnBottom ? joinRadius : radius
++            topRightRadius: panels.barOnRight && panels.barOnBottom ? joinRadius : radius
++            bottomRightRadius: panels.barOnRight && !panels.barOnBottom ? joinRadius : radius
+         }
+ 
+         PanelBg {
+             id: osdBg
+ 
+-            panel: panels.osdWrapper
++            panel: panels.osd
+             deformAmount: 0.25
+-            x: panels.osdWrapper.x + panels.osd.x + bar.implicitWidth
+-            implicitWidth: panels.osd.width
+         }
+ 
+         PanelBg {
+@@ -228,21 +234,31 @@
+             panel: panels.utilities
+             deformAmount: panels.sidebar.visible ? 0.1 : 0.15
+             exclude: panels.sidebar.offsetScale > 0.08 ? [] : [sidebarBg]
+-            topLeftRadius: Math.max(0, Math.min(1, panels.sidebar.offsetScale / 0.3)) * radius
++            topLeftRadius: !panels.barOnRight && !panels.barOnBottom ? sidebarBg.joinRadius : radius
++            bottomLeftRadius: !panels.barOnRight && panels.barOnBottom ? sidebarBg.joinRadius : radius
++            topRightRadius: panels.barOnRight && !panels.barOnBottom ? sidebarBg.joinRadius : radius
++            bottomRightRadius: panels.barOnRight && panels.barOnBottom ? sidebarBg.joinRadius : radius
+         }
+ 
+         PanelBg {
+             id: popoutBg
+ 
+-            // Extra width to prevent vertical movement deformation partially detaching panel from bar
+-            property real extraWidth: panels.popouts.isDetached ? 0 : 0.2
++            readonly property bool barLeft: BarPosition.isLeft(bar.position)
++            readonly property bool barRight: BarPosition.isRight(bar.position)
++            readonly property bool barTop: BarPosition.isTop(bar.position)
++            readonly property bool barBottom: BarPosition.isBottom(bar.position)
++            property real extraScale: panels.popouts.isDetached ? 0 : 0.15
+ 
+             panel: panels.popoutsWrapper
+             deformAmount: panels.popouts.isDetached ? 0.05 : panels.popouts.hasCurrent ? 0.15 : 0.1
+-            x: panels.popoutsWrapper.x + panels.popouts.x + bar.implicitWidth - panels.popouts.width * extraWidth
+-            implicitWidth: panels.popouts.width * (1 + extraWidth)
+ 
+-            Behavior on extraWidth {
++            x: geometry.x - (barLeft ? panels.popoutsWrapper.width * extraScale : 0)
++            y: geometry.y - (barTop ? panels.popoutsWrapper.height * extraScale : 0)
++
++            implicitWidth: panels.popoutsWrapper.width * (1 + (barLeft || barRight ? extraScale : 0))
++            implicitHeight: panels.popoutsWrapper.height * (1 + (barTop || barBottom ? extraScale : 0))
++
++            Behavior on extraScale {
+                 Anim {}
+             }
+         }
+@@ -267,28 +283,50 @@
+             bar: bar
+             borderThickness: root.borderThickness
+ 
++            dashboardTransform: dashTransform
++            launcherTransform: launchTransform
++            sessionTransform: sessTransform
++            sidebarTransform: sideTransform
++            osdTransform: volumeTransform
++            notificationsTransform: notifsTransform
++            utilitiesTransform: utilsTransform
++
+             utilities.horizontalStretch: (sidebarBg.rawDeformMatrix.m11 - 1) / 2 + 1
+             utilities.deformMatrix: utilsBg.rawDeformMatrix
+ 
+             dashboard.transform: Matrix4x4 {
++                id: dashTransform
++
+                 matrix: dashBg.deformMatrix
+             }
+             launcher.transform: Matrix4x4 {
++                id: launchTransform
++
+                 matrix: launcherBg.deformMatrix
+             }
+             session.transform: Matrix4x4 {
++                id: sessTransform
++
+                 matrix: sessionBg.deformMatrix
+             }
+             sidebar.transform: Matrix4x4 {
++                id: sideTransform
++
+                 matrix: sidebarBg.deformMatrix
+             }
+             osd.transform: Matrix4x4 {
++                id: volumeTransform
++
+                 matrix: osdBg.deformMatrix
+             }
+             notifications.transform: Matrix4x4 {
++                id: notifsTransform
++
+                 matrix: notifsBg.deformMatrix
+             }
+             utilities.transform: Matrix4x4 {
++                id: utilsTransform
++
+                 matrix: utilsBg.deformMatrix
+             }
+             popouts.transform: Matrix4x4 {
+@@ -299,12 +337,13 @@
+         BarWrapper {
+             id: bar
+ 
+-            anchors.top: parent.top
+-            anchors.bottom: parent.bottom
+-
++            // Direct coordinates avoid opposing anchors constraining a live position switch.
++            x: BarPosition.isRight(position) ? parent.width - width : 0
++            y: BarPosition.isBottom(position) ? parent.height - height : 0
+             screen: root.screen
+             screenState: root.screenState
+             popouts: panels.popouts
++            dashboardHitRect: panels.dashboardHitRect
+ 
+             fullscreen: root.hasFullscreen
+         }
+@@ -336,11 +375,12 @@
+ 
+     component PanelBg: BlobRect {
+         required property Item panel
++        readonly property rect geometry: panels.panelGeometry(panel)
+         property real deformAmount: 0.15
+ 
+         group: blobGroup
+-        x: panel.x + bar.implicitWidth
+-        y: panel.y + root.borderThickness
++        x: geometry.x
++        y: geometry.y
+         implicitWidth: panel.width
+         implicitHeight: panel.height
+         radius: Tokens.rounding.extraLarge
+--- a/modules/drawers/Exclusions.qml
++++ b/modules/drawers/Exclusions.qml
+@@ -12,27 +12,31 @@
+     required property ShellScreen screen
+     required property Bar.BarWrapper bar
+ 
++    readonly property string position: bar.position
++
+     ExclusionZone {
+         anchors.left: true
+-        exclusiveZone: root.bar.exclusiveZone
++        exclusiveZone: root.position === "left" ? root.bar.exclusiveZone : contentItem.Config.border.thickness
+     }
+ 
+     ExclusionZone {
+         anchors.top: true
++        exclusiveZone: root.position === "top" ? root.bar.exclusiveZone : contentItem.Config.border.thickness
+     }
+ 
+     ExclusionZone {
+         anchors.right: true
++        exclusiveZone: root.position === "right" ? root.bar.exclusiveZone : contentItem.Config.border.thickness
+     }
+ 
+     ExclusionZone {
+         anchors.bottom: true
++        exclusiveZone: root.position === "bottom" ? root.bar.exclusiveZone : contentItem.Config.border.thickness
+     }
+ 
+     component ExclusionZone: StyledWindow {
+         screen: root.screen
+         name: "border-exclusion"
+-        exclusiveZone: contentItem.Config.border.thickness
+         mask: Region {}
+         implicitWidth: 1
+         implicitHeight: 1
+--- a/modules/drawers/Interactions.qml
++++ b/modules/drawers/Interactions.qml
+@@ -5,9 +5,9 @@
+ import Caelestia.Config
+ import qs.components
+ import qs.components.controls
++import qs.utils
+ import qs.modules.bar as Bar
+ import qs.modules.bar.popouts as BarPopouts
+-import qs.utils
+ 
+ CustomMouseArea {
+     id: root
+@@ -35,7 +35,7 @@
+             bar: 500
+         })
+     property var delays: defaultDelays
+-    property real barRestY
++    property real barRest
+ 
+     function loadDelays(text: string): void {
+         const loaded = Object.assign({}, defaultDelays);
+@@ -77,43 +77,103 @@
+     }
+ 
+     function overOsd(x: real, y: real): bool {
+-        const outOfSidebar = panels.sidebar.offsetScale === 1 || x < width - panels.sidebar.width * (1 - panels.sidebar.offsetScale);
+-        return outOfSidebar && inRightPanel(panels.osdWrapper, x, y);
++        const sidebarX = panels.x + panels.sidebar.x;
++        const outOfSidebar = panels.sidebar.offsetScale === 1 || (bar.position === "right" ? x > sidebarX + panels.sidebar.width : x < sidebarX);
++        return outOfSidebar && inSidePanel(panels.osd, x, y);
+     }
+ 
+     function withinPanelHeight(panel: Item, x: real, y: real): bool {
+-        const panelY = root.borderThickness + panel.y;
+-        return y >= panelY - Config.border.rounding && y <= panelY + panel.height + Config.border.rounding;
++        const bounds = panel.visible ? panels.exposedRect(panel) : panels.panelGeometry(panel);
++        return y >= bounds.y - Config.border.rounding && y <= bounds.y + bounds.height + Config.border.rounding;
+     }
+ 
+-    function withinPanelWidth(panel: Item, x: real, y: real): bool {
+-        const panelX = bar.implicitWidth + panel.x;
+-        return x >= panelX - Config.border.rounding && x <= panelX + panel.width + Config.border.rounding;
++    function withinPanelWidth(panel: Item, x: real, y: real, exposedBounds = null): bool {
++        const bounds = panel.visible ? (exposedBounds ?? panels.exposedRect(panel)) : panels.panelGeometry(panel);
++        return x >= bounds.x - Config.border.rounding && x <= bounds.x + bounds.width + Config.border.rounding;
+     }
+ 
+-    function inLeftPanel(panel: Item, x: real, y: real): bool {
+-        return x < bar.implicitWidth + panel.x + panel.width && withinPanelHeight(panel, x, y);
++    function inSideEdge(panel: Item, x: real): bool {
++        const bounds = panels.panelGeometry(panel);
++        return bar.position === "right" ? x < Math.max(Config.border.minThickness, bounds.x + bounds.width) : x > Math.min(width - Config.border.minThickness, bounds.x);
+     }
+ 
+-    function inRightPanel(panel: Item, x: real, y: real): bool {
+-        return x > Math.min(width - Config.border.minThickness, bar.implicitWidth + panel.x) && withinPanelHeight(panel, x, y);
++    function inSidePanel(panel: Item, x: real, y: real): bool {
++        const bounds = panels.exposedRect(panel);
++        if (bounds.width > 0 && bounds.height > 0) {
++            const insideEdge = bar.position === "right" ? x < bounds.x + bounds.width : x > bounds.x;
++            return insideEdge && y >= bounds.y - Config.border.rounding && y <= bounds.y + bounds.height + Config.border.rounding;
++        }
++        // A closed side drawer still opens from its positioning wrapper's
++        // nominal edge, not from the content that has slid off screen.
++        const trigger = panel === panels.osd ? panels.osdWrapper : panel === panels.session ? panels.sessionWrapper : panel;
++        return inSideEdge(trigger, x) && withinPanelHeight(trigger, x, y);
+     }
+-
+     function inTopPanel(panel: Item, x: real, y: real): bool {
+-        const panelHeight = panel.height * (1 - (panel.offsetScale ?? 0)); // qmllint disable missing-property
+-        return y < Math.max(Config.border.minThickness, Config.border.thickness + panelHeight) && withinPanelWidth(panel, x, y);
++        const bounds = panels.exposedRect(panel);
++        const trigger = Math.max(Config.border.minThickness, borderThickness);
++        return y >= 0 && y < Math.max(trigger, bounds.y + bounds.height) && withinPanelWidth(panel, x, y, bounds);
+     }
+ 
+     function inBottomPanel(panel: Item, x: real, y: real, isCorner = false): bool {
+-        const panelHeight = panel.height * (1 - (panel.offsetScale ?? 0)); // qmllint disable missing-property
+-        return y > height - Math.max(Config.border.minThickness, Config.border.thickness + panelHeight) - (isCorner ? Config.border.rounding : 0) && withinPanelWidth(panel, x, y);
++        const bounds = panels.exposedRect(panel);
++        const bottom = height;
++        // The bottom bar, not the desktop above it, receives the closed trigger.
++        const trigger = bar.position === "bottom" ? bar.clampedHeight : Math.max(Config.border.minThickness, borderThickness);
++        const edge = bounds.height > 0 ? bounds.y : bottom;
++        return y <= bottom && y > Math.min(bottom - trigger, edge) - (isCorner ? Config.border.rounding : 0) && withinPanelWidth(panel, x, y, bounds);
++    }
++
++    function inPopouts(x: real, y: real): bool {
++        const bounds = panels.popoutsRect;
++        if (!popouts.hasCurrent || bounds.width <= 0 || bounds.height <= 0)
++            return false;
++
++        const r = Config.border.rounding;
++        return x >= bounds.x - r && x <= bounds.x + bounds.width + r && y >= bounds.y - r && y <= bounds.y + bounds.height + r;
++    }
++    function inDashboardTrigger(x: real, y: real): bool {
++        const bounds = panels.dashboardHitRect;
++        return x >= bounds.x && x < bounds.x + bounds.width && y >= bounds.y && y < bounds.y + bounds.height;
++    }
++    function inDashboardArea(x: real, y: real): bool {
++        if (!Config.dashboard.enabled)
++            return false;
++        if (bar.position === "top" && panels.dashboardHitRect.width > 0) {
++            if (!inDashboardTrigger(x, y))
++                return false;
++            if (y < Math.max(Config.border.minThickness, borderThickness))
++                return true;
++            if (inBarEdge(x, y) && bar.hasNonTitleEntryAt(x))
++                return false;
++            return (popouts.currentName === "activewindow" && !popouts.isDetached) || !inPopouts(x, y);
++        }
++        return !inPopouts(x, y) && inTopPanel(panels.dashboard, x, y) && !(bar.position === "bottom" && inUtilitiesArea(x, y));
++    }
++
++    function inUtilitiesArea(x: real, y: real): bool {
++        // Standalone utilities may be disabled while attached sidebar content
++        // or a closing transition still owns its visible input area.
++        if (!Config.utilities.enabled && !screenState.sidebar && !panels.utilities.visible)
++            return false;
++        return bar.position === "bottom" ? inTopPanel(panels.utilities, x, y) : inBottomPanel(panels.utilities, x, y, true);
++    }
++    function inBarEdge(x: real, y: real, clamped = false): bool {
++        const barWidth = clamped ? bar.clampedWidth : bar.implicitWidth;
++        const barHeight = clamped ? bar.clampedHeight : bar.implicitHeight;
++        return bar.position === "left" ? x < barWidth : bar.position === "right" ? x > width - barWidth : bar.position === "top" ? y < barHeight : y > height - barHeight;
+     }
+-
+     function onWheel(event: WheelEvent): void {
+         if (fullscreen)
+             return;
+-        if (event.x < bar.implicitWidth) {
++        const pos = bar.position;
++        if (pos === "left" && event.x < bar.implicitWidth) {
+             bar.handleWheel(event.y, event.angleDelta);
++        } else if (pos === "right" && event.x > width - bar.implicitWidth) {
++            bar.handleWheel(event.y, event.angleDelta);
++        } else if (pos === "top" && event.y < bar.implicitHeight) {
++            bar.handleWheel(event.x, event.angleDelta);
++        } else if (pos === "bottom" && event.y > height - bar.implicitHeight) {
++            bar.handleWheel(event.x, event.angleDelta);
+         }
+     }
+ 
+@@ -127,13 +187,13 @@
+         if (fullscreen || popouts.isDetached || Math.abs(event.x - dragStart.x) > 5 || Math.abs(event.y - dragStart.y) > 5)
+             return;
+ 
+-        if (event.x < bar.implicitWidth) {
++        if (inBarEdge(event.x, event.y)) {
+             barTimer.stop();
+-            bar.checkPopout(event.y);
+-        } else if (Config.dashboard.showOnHover && inTopPanel(panels.dashboard, event.x, event.y)) {
++            bar.checkPopout(BarPosition.isHorizontal(bar.position) ? event.x : event.y);
++        } else if (Config.dashboard.showOnHover && inDashboardArea(event.x, event.y)) {
+             dashboardTimer.stop();
+             screenState.dashboard = true;
+-        } else if (inBottomPanel(panels.utilities, event.x, event.y, true)) {
++        } else if (!inPopouts(event.x, event.y) && inUtilitiesArea(event.x, event.y)) {
+             utilitiesTimer.stop();
+             screenState.utilities = true;
+         } else if (overOsd(event.x, event.y)) {
+@@ -182,71 +242,75 @@
+ 
+         if (fullscreen) {
+             stopHoverTimers();
+-            root.panels.osd.hovered = inRightPanel(panels.osdWrapper, x, y);
++            root.panels.osd.hovered = inSidePanel(panels.osd, x, y);
+             return;
+         }
+ 
+         // Show bar in non-exclusive mode on hover
+-        if (!screenState.bar && Config.bar.showOnHover && x < bar.clampedWidth)
++        if (!screenState.bar && Config.bar.showOnHover && inBarEdge(x, y, true))
+             bar.isHovered = true;
+ 
+-        // Show/hide bar on drag
+-        if (pressed && dragStart.x < bar.clampedWidth) {
+-            if (dragX > Config.bar.dragThreshold)
++        // Show/hide bar on drag along the edge normal
++        if (pressed && inBarEdge(dragStart.x, dragStart.y, true)) {
++            const inwardDrag = bar.position === "left" ? dragX : bar.position === "right" ? -dragX : bar.position === "top" ? dragY : -dragY;
++            if (inwardDrag > Config.bar.dragThreshold)
+                 screenState.bar = true;
+-            else if (dragX < -Config.bar.dragThreshold)
++            else if (inwardDrag < -Config.bar.dragThreshold)
+                 screenState.bar = false;
+         }
+ 
++        const sideDrag = bar.position === "right" ? dragX : -dragX;
++
+         if (panels.sidebar.offsetScale === 1) {
+             // Show osd on hover
+             hoverOsd(overOsd(x, y));
+ 
+-            const showSidebar = pressed && dragStart.x > Math.min(width - Config.border.minThickness, bar.implicitWidth + panels.sidebar.x);
++            const showSidebar = pressed && inSideEdge(panels.sidebar, dragStart.x);
+ 
+-            // Show sidebar on hover (top-right corner, bounded by notification panel height)
++            // Show sidebar on hover (top corner, bounded by notification panel height)
+             if (Config.sidebar.showOnHover && Config.sidebar.enabled) {
+-                const sidebarTriggerY = Math.max(Config.sidebar.minHoverThreshold, panels.notifications.y + panels.notifications.height + borderThickness);
+-                const showSidebarHover = x > Math.min(width - Config.border.minThickness, bar.implicitWidth + panels.sidebar.x) && y <= sidebarTriggerY;
++                const sidebarTriggerY = Math.max(Config.sidebar.minHoverThreshold, panels.y + panels.notifications.y + panels.notifications.height);
++                const showSidebarHover = !inBarEdge(x, y) && !inPopouts(x, y) && !(bar.position === "bottom" && inUtilitiesArea(x, y)) && inSideEdge(panels.sidebar, x) && y <= sidebarTriggerY;
+                 if (showSidebarHover && !screenState.sidebar)
+                     screenState.sidebar = true;
+             }
+ 
+             // Show/hide session on drag
+-            if (pressed && inRightPanel(panels.sessionWrapper, dragStart.x, dragStart.y) && withinPanelHeight(panels.sessionWrapper, x, y)) {
+-                if (dragX < -Config.session.dragThreshold)
++            if (pressed && inSidePanel(panels.session, dragStart.x, dragStart.y) && withinPanelHeight(panels.session, x, y)) {
++                if (sideDrag > Config.session.dragThreshold)
+                     screenState.session = true;
+-                else if (dragX > Config.session.dragThreshold)
++                else if (sideDrag < -Config.session.dragThreshold)
+                     screenState.session = false;
+ 
+                 // Show sidebar on drag if in session area and session is nearly fully visible
+-                if (showSidebar && panels.session.offsetScale <= 0 && dragX < -Config.sidebar.dragThreshold)
++                if (showSidebar && panels.session.offsetScale <= 0 && sideDrag > Config.sidebar.dragThreshold)
+                     screenState.sidebar = true;
+-            } else if (showSidebar && dragX < -Config.sidebar.dragThreshold) {
++            } else if (showSidebar && sideDrag > Config.sidebar.dragThreshold) {
+                 // Show sidebar on drag if not in session area
+                 screenState.sidebar = true;
+             }
+         } else {
+-            const outOfSidebar = x < width - panels.sidebar.width * (1 - panels.sidebar.offsetScale);
++            const sidebarX = panels.x + panels.sidebar.x;
++            const outOfSidebar = bar.position === "right" ? x > sidebarX + panels.sidebar.width : x < sidebarX;
+             // Show osd on hover
+             hoverOsd(overOsd(x, y));
+ 
+             // Show/hide session on drag
+-            if (pressed && outOfSidebar && inRightPanel(panels.sessionWrapper, dragStart.x, dragStart.y) && withinPanelHeight(panels.sessionWrapper, x, y)) {
+-                if (dragX < -Config.session.dragThreshold)
++            if (pressed && outOfSidebar && inSidePanel(panels.session, dragStart.x, dragStart.y) && withinPanelHeight(panels.session, x, y)) {
++                if (sideDrag > Config.session.dragThreshold)
+                     screenState.session = true;
+-                else if (dragX > Config.session.dragThreshold)
++                else if (sideDrag < -Config.session.dragThreshold)
+                     screenState.session = false;
+             }
+ 
+             // Show/hide sidebar on hover
+             if (Config.sidebar.showOnHover && Config.sidebar.enabled && !pressed) {
+-                const sidebarTriggerY = Math.max(Config.sidebar.minHoverThreshold, panels.notifications.y + panels.notifications.height + borderThickness);
+-                const showSidebarHover = x > Math.min(width - Config.border.minThickness, bar.implicitWidth + panels.sidebar.x) && y <= sidebarTriggerY;
++                const sidebarTriggerY = Math.max(Config.sidebar.minHoverThreshold, panels.y + panels.notifications.y + panels.notifications.height);
++                const showSidebarHover = !inBarEdge(x, y) && !inPopouts(x, y) && !(bar.position === "bottom" && inUtilitiesArea(x, y)) && inSideEdge(panels.sidebar, x) && y <= sidebarTriggerY;
+                 if (showSidebarHover && !screenState.sidebar) {
+                     screenState.sidebar = true;
+                 } else if (!sidebarShortcutActive) {
+-                    const inSidebarArea = inRightPanel(panels.sidebar, x, y) || inRightPanel(panels.sessionWrapper, x, y) || inRightPanel(panels.utilities, x, y);
++                    const inSidebarArea = inSidePanel(panels.sidebar, x, y) || inSidePanel(panels.session, x, y) || inUtilitiesArea(x, y);
+                     if (!inSidebarArea)
+                         screenState.sidebar = false;
+                 } else if (showSidebarHover) {
+@@ -256,13 +320,13 @@
+             }
+ 
+             // Hide sidebar on drag
+-            if (pressed && inRightPanel(panels.sidebar, dragStart.x, 0) && dragX > Config.sidebar.dragThreshold)
++            if (pressed && inSideEdge(panels.sidebar, dragStart.x) && sideDrag < -Config.sidebar.dragThreshold)
+                 screenState.sidebar = false;
+         }
+ 
+         // Show launcher on hover, or show/hide on drag if hover is disabled
+         if (Config.launcher.showOnHover) {
+-            if (!screenState.launcher && inBottomPanel(panels.launcher, x, y))
++            if (!screenState.launcher && !inPopouts(x, y) && inBottomPanel(panels.launcher, x, y))
+                 screenState.launcher = true;
+         } else if (pressed && inBottomPanel(panels.launcher, dragStart.x, dragStart.y) && withinPanelWidth(panels.launcher, x, y)) {
+             if (dragY < -Config.launcher.dragThreshold)
+@@ -272,7 +336,7 @@
+         }
+ 
+         // Show dashboard on hover
+-        const showDashboard = Config.dashboard.showOnHover && inTopPanel(panels.dashboard, x, y);
++        const showDashboard = Config.dashboard.showOnHover && inDashboardArea(x, y);
+ 
+         // Always update visibility based on hover if not in shortcut mode
+         if (!dashboardShortcutActive) {
+@@ -288,7 +352,7 @@
+         }
+ 
+         // Show/hide dashboard on drag (for touchscreen devices)
+-        if (pressed && inTopPanel(panels.dashboard, dragStart.x, dragStart.y) && withinPanelWidth(panels.dashboard, x, y)) {
++        if (pressed && inDashboardArea(dragStart.x, dragStart.y) && !inPopouts(x, y) && withinPanelWidth(panels.dashboard, x, y)) {
+             if (dragY > Config.dashboard.dragThreshold)
+                 screenState.dashboard = true;
+             else if (dragY < -Config.dashboard.dragThreshold)
+@@ -296,7 +360,7 @@
+         }
+ 
+         // Show utilities on hover
+-        const showUtilities = inBottomPanel(panels.utilities, x, y, true);
++        const showUtilities = !inPopouts(x, y) && inUtilitiesArea(x, y);
+ 
+         // Always update visibility based on hover if not in shortcut mode
+         if (!utilitiesShortcutActive) {
+@@ -311,21 +375,38 @@
+             utilitiesShortcutActive = false;
+         }
+ 
++        // On a bottom bar, utilities open from the opposite (top) edge.
++        if (bar.position === "bottom" && pressed && !inPopouts(dragStart.x, dragStart.y) && inUtilitiesArea(dragStart.x, dragStart.y) && withinPanelWidth(panels.utilities, x, y)) {
++            if (dragY > Config.bar.dragThreshold)
++                screenState.utilities = true;
++            else if (dragY < -Config.bar.dragThreshold)
++                screenState.utilities = false;
++        }
++
+         // Show popouts on hover
+-        if (x < bar.implicitWidth) {
++        const inBar = inBarEdge(x, y);
++        const inDashboard = inDashboardTrigger(x, y);
++
++        if (inDashboard && popouts.currentName === "activewindow")
++            popouts.hasCurrent = false;
++
++        // Below the edge trigger, non-title entries keep their normal hover routing.
++        // Bar's title span excludes this region, so it cannot reopen the preview.
++        if (inBar && (!inDashboard || y >= Math.max(Config.border.minThickness, borderThickness))) {
++            const along = BarPosition.isHorizontal(bar.position) ? x : y;
+             if (popouts.hasCurrent) {
+                 // One is already open: follow the pointer to the next icon without waiting
+                 barTimer.stop();
+-                bar.checkPopout(y);
+-            } else if (!barTimer.running || Math.abs(y - barRestY) > 10) {
+-                barRestY = y;
++                bar.checkPopout(along);
++            } else if (!barTimer.running || Math.abs(along - barRest) > 10) {
++                barRest = along;
+                 barTimer.restart();
+             }
+-        } else {
+-            barTimer.stop();
++            return;
+         }
+ 
+-        if (x >= bar.implicitWidth && ((!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inLeftPanel(panels.popoutsWrapper, x, y))) {
++        barTimer.stop();
++        if (!inDashboard && (!popouts.currentName.startsWith("traymenu") || ((popouts.current as StackView)?.depth ?? 0) <= 1) && !inPopouts(x, y)) {
+             popouts.hasCurrent = false;
+             bar.closeTray();
+         }
+@@ -345,7 +426,7 @@
+ 
+         interval: root.delays.dashboard
+         onTriggered: {
+-            if (root.containsMouse && !root.fullscreen && root.inTopPanel(root.panels.dashboard, root.mouseX, root.mouseY))
++            if (root.containsMouse && !root.fullscreen && root.inDashboardArea(root.mouseX, root.mouseY))
+                 root.screenState.dashboard = true;
+         }
+     }
+@@ -367,7 +448,7 @@
+ 
+         interval: root.delays.utilities
+         onTriggered: {
+-            if (root.containsMouse && !root.fullscreen && root.inBottomPanel(root.panels.utilities, root.mouseX, root.mouseY, true))
++            if (root.containsMouse && !root.fullscreen && !root.inPopouts(root.mouseX, root.mouseY) && root.inUtilitiesArea(root.mouseX, root.mouseY))
+                 root.screenState.utilities = true;
+         }
+     }
+@@ -377,8 +458,8 @@
+ 
+         interval: root.delays.bar
+         onTriggered: {
+-            if (root.containsMouse && !root.fullscreen && !root.popouts.isDetached && root.mouseX < root.bar.implicitWidth)
+-                root.bar.checkPopout(root.mouseY);
++            if (root.containsMouse && !root.fullscreen && !root.popouts.isDetached && root.inBarEdge(root.mouseX, root.mouseY))
++                root.bar.checkPopout(BarPosition.isHorizontal(root.bar.position) ? root.mouseX : root.mouseY);
+         }
+     }
+ 
+@@ -386,15 +467,15 @@
+     Connections {
+         function onLauncherChanged() {
+             // If launcher is hidden, clear shortcut flags for dashboard and OSD
+-            if (!root.screenState.launcher) {
++            if (!root.screenState.launcher && !root.panels.closingLauncherForCollision) {
+                 root.dashboardShortcutActive = false;
+                 root.osdShortcutActive = false;
+                 root.utilitiesShortcutActive = false;
+                 root.sidebarShortcutActive = false;
+ 
+                 // Also hide dashboard and OSD if they're not being hovered
+-                const inDashboardArea = root.inTopPanel(root.panels.dashboard, root.mouseX, root.mouseY);
+-                const inOsdArea = root.inRightPanel(root.panels.osdWrapper, root.mouseX, root.mouseY);
++                const inDashboardArea = root.inDashboardArea(root.mouseX, root.mouseY);
++                const inOsdArea = root.inSidePanel(root.panels.osd, root.mouseX, root.mouseY);
+ 
+                 if (!inDashboardArea) {
+                     root.screenState.dashboard = false;
+@@ -409,7 +490,7 @@
+         function onDashboardChanged() {
+             if (root.screenState.dashboard) {
+                 // Dashboard became visible, immediately check if this should be shortcut mode
+-                const inDashboardArea = root.inTopPanel(root.panels.dashboard, root.mouseX, root.mouseY);
++                const inDashboardArea = root.inDashboardArea(root.mouseX, root.mouseY);
+                 if (!inDashboardArea) {
+                     root.dashboardShortcutActive = true;
+                 }
+@@ -422,7 +503,7 @@
+         function onOsdChanged() {
+             if (root.screenState.osd) {
+                 // OSD became visible, immediately check if this should be shortcut mode
+-                const inOsdArea = root.inRightPanel(root.panels.osdWrapper, root.mouseX, root.mouseY);
++                const inOsdArea = root.inSidePanel(root.panels.osd, root.mouseX, root.mouseY);
+                 if (!inOsdArea) {
+                     root.osdShortcutActive = true;
+                 }
+@@ -435,8 +516,7 @@
+         function onUtilitiesChanged() {
+             if (root.screenState.utilities) {
+                 // Utilities became visible, immediately check if this should be shortcut mode
+-                const inUtilitiesArea = root.inBottomPanel(root.panels.utilities, root.mouseX, root.mouseY);
+-                if (!inUtilitiesArea) {
++                if (!root.inUtilitiesArea(root.mouseX, root.mouseY)) {
+                     root.utilitiesShortcutActive = true;
+                 }
+             } else {
+@@ -448,7 +528,7 @@
+         function onSidebarChanged() {
+             if (root.screenState.sidebar) {
+                 // Sidebar became visible, immediately check if this should be shortcut mode
+-                const inSidebarArea = root.inRightPanel(root.panels.sidebar, root.mouseX, root.mouseY) || root.inRightPanel(root.panels.sessionWrapper, root.mouseX, root.mouseY) || root.inRightPanel(root.panels.utilities, root.mouseX, root.mouseY);
++                const inSidebarArea = root.inSidePanel(root.panels.sidebar, root.mouseX, root.mouseY) || root.inSidePanel(root.panels.session, root.mouseX, root.mouseY) || root.inUtilitiesArea(root.mouseX, root.mouseY);
+                 if (!inSidebarArea)
+                     root.sidebarShortcutActive = true;
+             } else {
+--- a/modules/drawers/Panels.qml
++++ b/modules/drawers/Panels.qml
+@@ -2,6 +2,7 @@
+ import Quickshell
+ import Caelestia.Config
+ import qs.components
++import qs.utils
+ import qs.modules.bar as Bar
+ import qs.modules.dashboard as Dashboard
+ import qs.modules.launcher as Launcher
+@@ -21,6 +22,12 @@
+     required property Bar.BarWrapper bar
+     required property real borderThickness
+ 
++    readonly property string barPos: bar.position
++    readonly property bool barOnRight: BarPosition.isRight(barPos)
++    readonly property bool barOnTop: BarPosition.isTop(barPos)
++    readonly property bool barOnBottom: BarPosition.isBottom(barPos)
++    readonly property bool barOnLeft: BarPosition.isLeft(barPos)
++
+     readonly property alias osd: osd
+     readonly property alias osdWrapper: osdWrapper
+     readonly property alias notifications: notifications
+@@ -34,16 +41,139 @@
+     readonly property alias toasts: toasts
+     readonly property alias sidebar: sidebar
+ 
++    readonly property rect dashboardRect: exposedRect(dashboard)
++    readonly property rect launcherRect: exposedRect(launcher)
++    readonly property rect utilitiesRect: exposedRect(utilities)
++    readonly property rect sidebarRect: exposedRect(sidebar)
++    readonly property rect popoutsRect: exposedRect(popoutsWrapper)
++    readonly property rect osdRect: exposedRect(osd)
++    readonly property rect sessionRect: exposedRect(session)
++    readonly property rect notificationsRect: exposedRect(notifications)
++
++    // One window-coordinate ownership region for the top-bar title and dashboard.
++    // Keep it through the full bar depth and any currently exposed dashboard body.
++    readonly property rect dashboardHitRect: {
++        if (!barOnTop || bar.disabled || bar.fullscreen || !Config.dashboard.enabled)
++            return Qt.rect(0, 0, 0, 0);
++
++        const bounds = dashboard.visible ? dashboardRect : panelGeometry(dashboard);
++        const rounding = Config.border.rounding;
++        return Qt.rect(bounds.x - rounding, 0, bounds.width + rounding * 2, Math.max(Config.border.minThickness, borderThickness, bar.implicitHeight, dashboard.visible ? bounds.y + bounds.height : 0));
++    }
++    property Matrix4x4 dashboardTransform
++    property Matrix4x4 launcherTransform
++    property Matrix4x4 sessionTransform
++    property Matrix4x4 sidebarTransform
++    property Matrix4x4 osdTransform
++    property Matrix4x4 notificationsTransform
++    property Matrix4x4 utilitiesTransform
++    property bool dashboardOpenedLast: false
++    property bool launcherOpenedLast: false
++    property bool closingLauncherForCollision: false
++
++    // All rectangles are in the containing window's coordinate space. The side
++    // drawers have one positioning wrapper; its child carries the slide offset.
++    function panelGeometry(panel: Item): rect {
++        const nested = panel.parent !== root;
++        return Qt.rect(root.x + panel.x + (nested ? panel.parent.x : 0), root.y + panel.y + (nested ? panel.parent.y : 0), panel.width, panel.height);
++    }
++
++    function intersect(a: rect, b: rect): rect {
++        const left = Math.max(a.x, b.x);
++        const top = Math.max(a.y, b.y);
++        return Qt.rect(left, top, Math.max(0, Math.min(a.x + a.width, b.x + b.width) - left), Math.max(0, Math.min(a.y + a.height, b.y + b.height) - top));
++    }
++
++    function overlaps(a: rect, b: rect): bool {
++        return a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
++    }
++
++    function exposedRect(panel: Item): rect {
++        if (!panel.visible)
++            return Qt.rect(0, 0, 0, 0);
++
++        const geometry = panelGeometry(panel);
++        // Reading the matrix makes deformation changes invalidate this binding;
++        // mapToItem also includes the actual slide and parent coordinates.
++        const transform = panel === dashboard ? dashboardTransform : panel === launcher ? launcherTransform : panel === session ? sessionTransform : panel === sidebar ? sidebarTransform : panel === osd ? osdTransform : panel === notifications ? notificationsTransform : panel === utilities ? utilitiesTransform : null;
++        const matrix = transform?.matrix;
++        let bounds = matrix ? panel.mapToItem(root.parent, Qt.rect(0, 0, geometry.width, geometry.height)) : geometry;
++        if (panel.parent !== root && panel.parent.clip)
++            bounds = intersect(bounds, panelGeometry(panel.parent));
++        return intersect(bounds, Qt.rect(0, 0, root.parent.width, root.parent.height));
++    }
++
++    function resolveCollisions(): void {
++        if (barOnTop && dashboard.visible && Config.dashboard.enabled && !bar.disabled && !bar.fullscreen && popouts.hasCurrent && !popouts.isDetached && popouts.currentName === "activewindow" && overlaps(dashboardRect, popoutsRect))
++            popouts.hasCurrent = false;
++
++        if (dashboard.shouldBeActive && utilities.shouldBeActive && overlaps(dashboardRect, utilitiesRect)) {
++            if (dashboardOpenedLast) {
++                screenState.utilities = false;
++                // Attached Utilities belong to the open sidebar.
++                screenState.sidebar = false;
++            } else {
++                screenState.dashboard = false;
++            }
++        }
++        if (launcher.shouldBeActive && (popouts.hasCurrent || popouts.isDetached) && overlaps(launcherRect, popoutsRect)) {
++            if (launcherOpenedLast) {
++                popouts.close();
++            } else {
++                // Only the conflicting launcher is dismissed; this is not a
++                // user request to close its shortcut/showall companions.
++                closingLauncherForCollision = true;
++                screenState.launcher = false;
++                closingLauncherForCollision = false;
++            }
++        }
++    }
++
++    onDashboardRectChanged: Qt.callLater(resolveCollisions)
++    onUtilitiesRectChanged: Qt.callLater(resolveCollisions)
++    onLauncherRectChanged: Qt.callLater(resolveCollisions)
++    onPopoutsRectChanged: Qt.callLater(resolveCollisions)
++
+     anchors.fill: parent
+     anchors.margins: borderThickness
+-    anchors.leftMargin: bar.implicitWidth
++    anchors.leftMargin: barOnLeft ? bar.implicitWidth : borderThickness
++    anchors.rightMargin: barOnRight ? bar.implicitWidth : borderThickness
++    anchors.topMargin: barOnTop ? bar.implicitHeight : borderThickness
++    anchors.bottomMargin: barOnBottom ? bar.implicitHeight : borderThickness
++
++    Connections {
++        function onHasCurrentChanged(): void {
++            if (root.popouts.hasCurrent) {
++                root.launcherOpenedLast = false;
++                Qt.callLater(root.resolveCollisions);
++            }
++        }
+ 
++        function onCurrentNameChanged(): void {
++            if (root.popouts.hasCurrent) {
++                root.launcherOpenedLast = false;
++                Qt.callLater(root.resolveCollisions);
++            }
++        }
++
++        function onIsDetachedChanged(): void {
++            if (root.popouts.isDetached) {
++                root.launcherOpenedLast = false;
++                Qt.callLater(root.resolveCollisions);
++            }
++        }
++
++        target: root.popouts
++    }
++
++    // Mirrored panels use x instead of switching anchors, which can stretch their backgrounds on live edge changes.
+     Item {
+         id: osdWrapper
+ 
++        readonly property real sideOffset: sessionWrapper.sideOffset + session.width * (1 - session.offsetScale)
++
+         anchors.verticalCenter: parent.verticalCenter
+-        anchors.right: parent.right
+-        anchors.rightMargin: sessionWrapper.anchors.rightMargin + session.width * (1 - session.offsetScale)
++        x: root.barOnRight ? sideOffset : parent.width - width - sideOffset
+         clip: sidebar.visible || session.visible
+ 
+         implicitWidth: osd.implicitWidth * (1 - osd.offsetScale)
+@@ -57,7 +187,7 @@
+             sidebarOrSessionVisible: sidebar.visible || session.visible
+ 
+             anchors.verticalCenter: parent.verticalCenter
+-            anchors.right: parent.right
++            x: root.barOnRight ? slideOffset : parent.width - width - slideOffset
+         }
+     }
+ 
+@@ -69,17 +199,21 @@
+         osdPanel: osdWrapper
+         sessionPanel: sessionWrapper
+         utilitiesPanel: utilities
++        utilitiesOnTop: root.barOnBottom
++        mirrored: root.barOnRight
+ 
+-        anchors.top: parent.top
+-        anchors.right: parent.right
++        anchors.top: root.barOnBottom ? utilities.bottom : parent.top
++        anchors.topMargin: -5
++        x: root.barOnRight ? 0 : parent.width - width
+     }
+ 
+     Item {
+         id: sessionWrapper
+ 
++        readonly property real sideOffset: sidebar.width * (1 - sidebar.offsetScale)
++
+         anchors.verticalCenter: parent.verticalCenter
+-        anchors.right: parent.right
+-        anchors.rightMargin: sidebar.width * (1 - sidebar.offsetScale)
++        x: root.barOnRight ? sideOffset : parent.width - width - sideOffset
+         clip: sidebar.visible
+ 
+         implicitWidth: session.implicitWidth * (1 - session.offsetScale)
+@@ -90,19 +224,26 @@
+ 
+             screenState: root.screenState
+             sidebarVisible: sidebar.visible
++            mirrored: root.barOnRight
+ 
+             anchors.verticalCenter: parent.verticalCenter
+-            anchors.right: parent.right
++            x: root.barOnRight ? slideOffset : parent.width - width - slideOffset
+         }
+     }
+ 
+     Launcher.Wrapper {
+         id: launcher
+ 
+-        screen: root.screen
+         screenState: root.screenState
+         panels: root
+ 
++        onShouldBeActiveChanged: {
++            if (shouldBeActive) {
++                root.launcherOpenedLast = true;
++                Qt.callLater(root.resolveCollisions);
++            }
++        }
++
+         anchors.horizontalCenter: parent.horizontalCenter
+         anchors.bottom: parent.bottom
+     }
+@@ -112,6 +253,13 @@
+ 
+         screenState: root.screenState
+ 
++        onShouldBeActiveChanged: {
++            if (shouldBeActive) {
++                root.dashboardOpenedLast = true;
++                Qt.callLater(root.resolveCollisions);
++            }
++        }
++
+         anchors.horizontalCenter: parent.horizontalCenter
+         anchors.top: parent.top
+     }
+@@ -121,6 +269,7 @@
+ 
+         screen: root.screen
+         borderThickness: root.borderThickness
++        position: root.barPos
+     }
+ 
+     Utilities.Wrapper {
+@@ -129,16 +278,27 @@
+         screenState: root.screenState
+         sidebar: sidebar
+         popouts: popoutsWrapper.content
++        mirrored: root.barOnRight
+ 
+-        anchors.bottom: parent.bottom
+-        anchors.right: parent.right
++        onShouldBeActiveChanged: {
++            if (shouldBeActive) {
++                root.dashboardOpenedLast = false;
++                Qt.callLater(root.resolveCollisions);
++            }
++        }
++
++        onTop: root.barOnBottom
++        // Switching opposing anchors can leave a stretched explicit height after a live edge change.
++        height: implicitHeight
++        y: onTop ? slideOffset : parent.height - height - slideOffset
++        x: root.barOnRight ? 0 : parent.width - width
+     }
+ 
+     Toasts.Toasts {
+         id: toasts
+ 
+-        anchors.bottom: sidebar.visible ? parent.bottom : utilities.top
+-        anchors.right: sidebar.left
++        anchors.bottom: root.barOnBottom || sidebar.visible ? parent.bottom : utilities.top
++        x: root.barOnRight ? sidebar.x + sidebar.width + anchors.margins : sidebar.x - width - anchors.margins
+         anchors.margins: Tokens.padding.medium
+     }
+ 
+@@ -146,10 +306,11 @@
+         id: sidebar
+ 
+         screenState: root.screenState
++        mirrored: root.barOnRight
+ 
+         anchors.top: notifications.bottom
+-        anchors.bottom: utilities.top
+-        anchors.right: parent.right
+-        anchors.topMargin: -notifications.anchors.topMargin
++        anchors.bottom: root.barOnBottom ? parent.bottom : utilities.top
++        x: root.barOnRight ? slideOffset : parent.width - width - slideOffset
++        anchors.topMargin: root.barOnBottom ? Math.min(-notifications.anchors.topMargin, parent.height - notifications.y - notifications.height) : -notifications.anchors.topMargin
+     }
+ }
+--- a/modules/drawers/Regions.qml
++++ b/modules/drawers/Regions.qml
+@@ -3,6 +3,7 @@
+ import QtQuick
+ import Quickshell
+ import Caelestia.Config
++import qs.utils
+ import qs.modules.bar as Bar
+ 
+ Region {
+@@ -12,73 +13,59 @@
+     required property Panels panels
+     required property var win
+ 
+-    readonly property real borderThickness: win.contentItem.Config.border.thickness
++    readonly property string barPos: bar.position
++    readonly property bool barOnLeft: BarPosition.isLeft(barPos)
++    readonly property bool barOnRight: BarPosition.isRight(barPos)
++    readonly property bool barOnTop: BarPosition.isTop(barPos)
++    readonly property bool barOnBottom: BarPosition.isBottom(barPos)
++
+     readonly property real clampedThickness: win.contentItem.Config.border.clampedThickness
+ 
+-    x: bar.clampedWidth + win.dragMaskPadding
+-    y: clampedThickness + win.dragMaskPadding
+-    width: win.width - bar.clampedWidth - clampedThickness - win.dragMaskPadding * 2
+-    height: win.height - clampedThickness * 2 - win.dragMaskPadding * 2
++    x: (barOnLeft ? bar.clampedWidth : clampedThickness) + win.dragMaskPadding
++    y: (barOnTop ? bar.clampedHeight : clampedThickness) + win.dragMaskPadding
++    width: win.width - (barOnLeft || barOnRight ? bar.clampedWidth : clampedThickness) - clampedThickness - win.dragMaskPadding * 2
++    height: win.height - (barOnTop || barOnBottom ? bar.clampedHeight : clampedThickness) - clampedThickness - win.dragMaskPadding * 2
+     intersection: Intersection.Xor
+ 
+     R {
+-        panel: root.panels.dashboard
+-        y: 0
+-        height: panel.height * (1 - root.panels.dashboard.offsetScale) + root.borderThickness
++        bounds: root.panels.dashboardRect
+     }
+ 
+     R {
+-        panel: root.panels.launcher
+-        y: root.win.height - height
+-        height: panel.height * (1 - root.panels.launcher.offsetScale) + root.borderThickness
++        bounds: root.panels.launcherRect
+     }
+ 
+     R {
+-        id: sessionRegion
+-
+-        panel: root.panels.sessionWrapper
+-        x: root.win.width - width
+-        width: panel.width * (1 - root.panels.session.offsetScale) + root.borderThickness + sidebarRegion.width
++        bounds: root.panels.sessionRect
+     }
+ 
+     R {
+-        id: sidebarRegion
+-
+-        panel: root.panels.sidebar
+-        x: root.win.width - width
+-        width: panel.width * (1 - root.panels.sidebar.offsetScale) + root.borderThickness
++        bounds: root.panels.sidebarRect
+     }
+ 
+     R {
+-        panel: root.panels.osdWrapper
+-        x: root.win.width - width
+-        width: panel.width * (1 - root.panels.osd.offsetScale) + root.borderThickness + sessionRegion.width
++        bounds: root.panels.osdRect
+     }
+ 
+     R {
+-        panel: root.panels.notifications
+-        y: 0
+-        height: panel.height + root.borderThickness
++        bounds: root.panels.notificationsRect
+     }
+ 
+     R {
+-        panel: root.panels.utilities
+-        y: root.win.height - height
+-        height: panel.height * (1 - root.panels.utilities.offsetScale) + root.borderThickness
++        bounds: root.panels.utilitiesRect
+     }
+ 
+     R {
+-        panel: root.panels.popoutsWrapper
+-        width: panel.width * (1 - root.panels.popoutsWrapper.offsetScale)
++        bounds: root.panels.popoutsRect
+     }
+ 
+     component R: Region {
+-        required property Item panel
++        required property rect bounds
+ 
+-        x: panel.x + root.bar.implicitWidth
+-        y: panel.y + root.borderThickness
+-        width: panel.width
+-        height: panel.height
++        x: bounds.x
++        y: bounds.y
++        width: bounds.width
++        height: bounds.height
+         intersection: Intersection.Subtract
+     }
+ }
+--- a/modules/launcher/ContentList.qml
++++ b/modules/launcher/ContentList.qml
+@@ -11,7 +11,6 @@
+ Item {
+     id: root
+ 
+-    required property var content
+     required property ScreenState screenState
+     required property var panels
+     required property real maxHeight
+@@ -106,7 +105,6 @@
+             search: root.search
+             screenState: root.screenState
+             panels: root.panels
+-            content: root.content
+         }
+     }
+ 
+--- a/modules/launcher/Content.qml
++++ b/modules/launcher/Content.qml
+@@ -35,7 +35,6 @@
+         ContentList {
+             id: list
+ 
+-            content: root
+             screenState: root.screenState
+             panels: root.panels
+             maxHeight: root.maxHeight - search.implicitHeight - root.padding * 3
+--- a/modules/launcher/WallpaperList.qml
++++ b/modules/launcher/WallpaperList.qml
+@@ -13,23 +13,23 @@
+     required property SearchBar search
+     required property var screenState
+     required property var panels
+-    required property var content
+ 
+     readonly property int itemWidth: Tokens.sizes.launcher.wallpaperWidth * 0.8 + Tokens.padding.medium * 2
+ 
+     readonly property int numItems: {
+-        const screen = (QsWindow.window as QsWindow)?.screen;
+-        if (!screen)
+-            return 0;
+-
+-        // Screen width - 4x outer rounding - 2x max side thickness (cause centered)
+-        const barMargins = Math.max(Config.border.thickness, panels.bar.implicitWidth);
+-        let outerMargins = 0;
+-        if (panels.popouts.hasCurrent && panels.popouts.currentCenter + panels.popouts.nonAnimHeight / 2 > screen.height - content.implicitHeight - Config.border.thickness * 2)
+-            outerMargins = panels.popouts.nonAnimWidth;
+-        if ((screenState.utilities || screenState.sidebar) && panels.utilities.implicitWidth > outerMargins)
+-            outerMargins = panels.utilities.implicitWidth;
+-        const maxWidth = screen.width - Config.border.rounding * 4 - (barMargins + outerMargins) * 2;
++        // Read only the positioned vertical span: launcher width is an output
++        // of this binding, so reading launcherRect here would create a cycle.
++        const top = panels.y + panels.launcher.y;
++        const bottom = top + panels.launcher.height;
++        const center = panels.x + panels.width / 2;
++        let halfWidth = panels.width / 2;
++        if (panels.popouts.hasCurrent)
++            halfWidth = Math.min(halfWidth, spaceBeside(panels.popoutsRect, top, bottom, center));
++        if (panels.utilities.shouldBeActive)
++            halfWidth = Math.min(halfWidth, spaceBeside(panels.utilitiesRect, top, bottom, center));
++        if (panels.sidebar.shouldBeActive)
++            halfWidth = Math.min(halfWidth, spaceBeside(panels.sidebarRect, top, bottom, center));
++        const maxWidth = halfWidth * 2 - Config.border.rounding * 4;
+ 
+         if (maxWidth <= 0)
+             return 0;
+@@ -44,6 +44,14 @@
+         return visible;
+     }
+ 
++    function spaceBeside(bounds: rect, top: real, bottom: real, center: real): real {
++        // Upper Utilities and the sidebar are separate obstacles; disjoint
++        // vertical spans do not consume horizontal wallpaper capacity.
++        if (bounds.width <= 0 || bounds.height <= 0 || bottom <= top || bounds.y >= bottom || top >= bounds.y + bounds.height)
++            return Infinity;
++        return bounds.x + bounds.width / 2 < center ? center - bounds.x - bounds.width : bounds.x - center;
++    }
++
+     model: ScriptModel {
+         id: scriptModel
+ 
+--- a/modules/launcher/Wrapper.qml
++++ b/modules/launcher/Wrapper.qml
+@@ -1,7 +1,6 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+-import Quickshell
+ import Caelestia.Config
+ import qs.components
+ import qs.modules.launcher.services
+@@ -9,19 +8,19 @@
+ Item {
+     id: root
+ 
+-    required property ShellScreen screen
+     required property ScreenState screenState
+     required property var panels
+ 
+     readonly property bool shouldBeActive: screenState.launcher && Config.launcher.enabled
+ 
+     readonly property real maxHeight: {
+-        let max = screen.height - Config.border.thickness * 2 + Tokens.padding.extraLarge;
++        let max = parent.height + Tokens.padding.extraLarge;
+         if (screenState.dashboard)
+             max -= panels.dashboard.nonAnimHeight;
+         return max;
+     }
+ 
++    readonly property real slideOffset: (-implicitHeight - 5) * offsetScale
+     property real offsetScale: shouldBeActive ? 0 : 1
+ 
+     onShouldBeActiveChanged: {
+@@ -32,7 +31,7 @@
+     }
+ 
+     visible: offsetScale < 1
+-    anchors.bottomMargin: (-implicitHeight - 5) * offsetScale
++    anchors.bottomMargin: slideOffset
+     implicitHeight: content.implicitHeight
+     implicitWidth: content.implicitWidth || 630 // Hard coded fallback for first open
+     opacity: 1 - offsetScale
+--- a/modules/notifications/Content.qml
++++ b/modules/notifications/Content.qml
+@@ -15,52 +15,72 @@
+     id: root
+ 
+     required property ScreenState screenState
++    required property real availableHeight
++    required property bool mirrored
++    required property bool utilitiesOnTop
+     required property Item osdPanel
+     required property Item sessionPanel
+     required property Item utilitiesPanel
+     readonly property int padding: Tokens.padding.large
+     readonly property int clampedPadding: CUtils.clamp(padding - Config.border.thickness, 0, padding)
+ 
+-    anchors.top: parent.top
+-    anchors.bottom: parent.bottom
+-    anchors.right: parent.right
+-
+-    implicitWidth: Tokens.sizes.notifs.width
+-    implicitHeight: {
++    // Only content changes invalidate the delegate-height sum.
++    readonly property real naturalHeight: {
+         const count = list.count;
+         if (count === 0)
+             return 0;
+ 
+         let height = (count - 1) * Tokens.spacing.medium;
+-        for (let i = 0; i < count; i++)
+-            height += (list.itemAtIndex(i) as NotifWrapper)?.nonAnimHeight ?? 0;
++        for (const child of list.contentItem.children) {
++            const wrapper = child as NotifWrapper;
++            if (wrapper && wrapper.index >= 0)
++                height += wrapper.nonAnimHeight;
++        }
++
++        return height + padding + clampedPadding;
++    }
++    readonly property real maximumHeight: {
++        let height = Infinity;
+ 
+         if (screenState.osd) {
+-            const h = osdPanel.y - clampedPadding;
++            const h = osdPanel.y - (root.parent.y + root.y) - clampedPadding;
+             if (height > h)
+                 height = h;
+         }
+ 
+         if (screenState.session) {
+-            const h = sessionPanel.y - clampedPadding;
++            const h = sessionPanel.y - (root.parent.y + root.y) - clampedPadding;
+             if (height > h)
+                 height = h;
+         }
+ 
+-        if (screenState.utilities) {
+-            const h = ((QsWindow.window as QsWindow)?.screen.height ?? 0) - (utilitiesPanel as Utilities.Wrapper).nonAnimHeight - Config.border.thickness * 2 - padding * 2 - Tokens.spacing.extraLarge;
++        if (screenState.utilities && !utilitiesOnTop) {
++            const h = availableHeight - (utilitiesPanel as Utilities.Wrapper).nonAnimHeight - padding * 2 - Tokens.spacing.extraLarge;
+             if (height > h)
+                 height = h;
+         }
+ 
+-        return Math.min(((QsWindow.window as QsWindow)?.screen?.height ?? 0) + padding - clampedPadding * 2 - Config.border.thickness, height + padding + clampedPadding);
++        return Math.max(0, Math.min(utilitiesOnTop ? availableHeight : availableHeight + padding - clampedPadding * 2 + Config.border.thickness, height + padding + clampedPadding));
+     }
++    property real desiredHeight: Math.min(naturalHeight, maximumHeight)
++
++    anchors.top: parent.top
++    anchors.bottom: parent.bottom
++    anchors.left: mirrored ? parent.left : undefined
++    anchors.right: mirrored ? undefined : parent.right
++
++    clip: true
++    implicitWidth: Tokens.sizes.notifs.width
++    // The moving viewport must constrain every animation frame, not just its target.
++    implicitHeight: Math.max(0, Math.min(desiredHeight, maximumHeight))
+ 
+     ClippingWrapperRectangle {
+         anchors.fill: parent
+         anchors.margins: root.padding
+-        anchors.topMargin: root.clampedPadding
+-        anchors.rightMargin: root.clampedPadding
++        anchors.topMargin: Math.min(root.clampedPadding, root.height)
++        anchors.bottomMargin: Math.min(root.padding, Math.max(0, root.height - anchors.topMargin))
++        anchors.leftMargin: root.mirrored ? root.clampedPadding : root.padding
++        anchors.rightMargin: root.mirrored ? root.padding : root.clampedPadding
+ 
+         color: "transparent"
+         radius: Tokens.rounding.large
+@@ -68,6 +88,31 @@
+         StyledListView {
+             id: list
+ 
++            // Delegate positions include the ListView origin and animated layout.
++            readonly property point visibleIndices: {
++                const count = list.count;
++                if (count === 0 || list.height <= 0)
++                    return Qt.point(0, -1);
++
++                const top = list.contentY;
++                const bottom = top + list.height;
++                let first = count;
++                let last = -1;
++                for (const child of list.contentItem.children) {
++                    const wrapper = child as NotifWrapper;
++                    if (!wrapper || wrapper.index < 0 || wrapper.index >= count || !wrapper.visible || wrapper.height <= 0)
++                        continue;
++
++                    if (wrapper.y + wrapper.height > top)
++                        first = Math.min(first, wrapper.index);
++                    if (wrapper.y + (wrapper.idx === 0 ? 0 : Tokens.spacing.medium) < bottom)
++                        last = Math.max(last, wrapper.index);
++                }
++
++                // A viewport inside spacing can contain no notification pixels.
++                return Qt.point(first, Math.max(first - 1, last));
++            }
++
+             model: ScriptModel {
+                 values: Notifs.popups.filter(n => !n.closed)
+             }
+@@ -94,49 +139,17 @@
+ 
+             ExtraIndicator {
+                 anchors.top: parent.top
+-                extra: {
+-                    const count = list.count;
+-                    if (count === 0)
+-                        return 0;
+-
+-                    const scrollY = list.contentY;
+-
+-                    let height = 0;
+-                    for (let i = 0; i < count; i++) {
+-                        height += ((list.itemAtIndex(i) as NotifWrapper)?.nonAnimHeight ?? 0) + Tokens.spacing.medium;
+-
+-                        if (height - Tokens.spacing.medium >= scrollY)
+-                            return i;
+-                    }
+-
+-                    return count;
+-                }
++                extra: list.visibleIndices.x
+             }
+ 
+             ExtraIndicator {
+                 anchors.bottom: parent.bottom
+-                extra: {
+-                    const count = list.count;
+-                    if (count === 0)
+-                        return 0;
+-
+-                    const scrollY = list.contentHeight - (list.contentY + list.height);
+-
+-                    let height = 0;
+-                    for (let i = count - 1; i >= 0; i--) {
+-                        height += ((list.itemAtIndex(i) as NotifWrapper)?.nonAnimHeight ?? 0) + Tokens.spacing.medium;
+-
+-                        if (height - Tokens.spacing.medium >= scrollY)
+-                            return count - i - 1;
+-                    }
+-
+-                    return 0;
+-                }
++                extra: list.count - list.visibleIndices.y - 1
+             }
+         }
+     }
+ 
+-    Behavior on implicitHeight {
++    Behavior on desiredHeight {
+         Anim {}
+     }
+ 
+--- a/modules/notifications/Wrapper.qml
++++ b/modules/notifications/Wrapper.qml
+@@ -6,6 +6,8 @@
+ 
+     required property ScreenState screenState
+     required property Item sidebarPanel
++    required property bool utilitiesOnTop
++    required property bool mirrored
+     property alias osdPanel: content.osdPanel
+     property alias sessionPanel: content.sessionPanel
+     property alias utilitiesPanel: content.utilitiesPanel
+@@ -20,5 +22,8 @@
+ 
+         anchors.topMargin: -root.anchors.topMargin
+         screenState: root.screenState
++        availableHeight: Math.max(0, root.parent.height - (root.utilitiesOnTop ? Math.max(0, root.utilitiesPanel.y + root.utilitiesPanel.height) : 0))
++        utilitiesOnTop: root.utilitiesOnTop
++        mirrored: root.mirrored
+     }
+ }
+--- a/modules/osd/Wrapper.qml
++++ b/modules/osd/Wrapper.qml
+@@ -13,6 +13,8 @@
+     required property ScreenState screenState
+     required property bool sidebarOrSessionVisible
+ 
++    readonly property real slideOffset: (-implicitWidth - 5 - sidebarOffset) * offsetScale
++
+     property bool hovered
+     readonly property Brightness.Monitor monitor: Brightness.getMonitorForScreen(root.screen)
+     readonly property bool shouldBeActive: screenState.osd && Config.osd.enabled && !(screenState.utilities && Config.utilities.enabled)
+@@ -39,7 +41,7 @@
+     }
+ 
+     visible: offsetScale < 1
+-    anchors.rightMargin: (-implicitWidth - 5 - sidebarOffset) * offsetScale
++
+     implicitWidth: content.implicitWidth
+     implicitHeight: content.implicitHeight
+     opacity: 1 - offsetScale
+--- a/modules/session/Content.qml
++++ b/modules/session/Content.qml
+@@ -14,9 +14,12 @@
+     id: root
+ 
+     required property ScreenState screenState
++    required property bool mirrored
++    readonly property real clampedPadding: CUtils.clamp(padding - Config.border.thickness, 0, padding)
+ 
+     padding: Tokens.padding.large
+-    rightPadding: CUtils.clamp(padding - Config.border.thickness, 0, padding)
++    leftPadding: mirrored ? clampedPadding : padding
++    rightPadding: mirrored ? padding : clampedPadding
+     spacing: Tokens.spacing.large
+ 
+     SessionButton {
+--- a/modules/session/Wrapper.qml
++++ b/modules/session/Wrapper.qml
+@@ -11,12 +11,14 @@
+     required property bool sidebarVisible
+     readonly property real nonAnimWidth: content.implicitWidth
+ 
++    required property bool mirrored
++    readonly property real slideOffset: (-implicitWidth - 5 - sidebarOffset) * offsetScale
+     readonly property bool shouldBeActive: screenState.session && Config.session.enabled
+     property real offsetScale: shouldBeActive ? 0 : 1
+     property real sidebarOffset: sidebarVisible ? 14 : 0
+ 
+     visible: offsetScale < 1
+-    anchors.rightMargin: (-implicitWidth - 5 - sidebarOffset) * offsetScale
++
+     implicitWidth: content.implicitWidth
+     implicitHeight: content.implicitHeight || 510 // Hard coded fallback for first open
+     opacity: 1 - offsetScale
+@@ -29,12 +31,14 @@
+         id: content
+ 
+         anchors.verticalCenter: parent.verticalCenter
+-        anchors.left: parent.left
++        anchors.left: root.mirrored ? undefined : parent.left
++        anchors.right: root.mirrored ? parent.right : undefined
+ 
+         active: root.shouldBeActive || root.visible
+ 
+         sourceComponent: Content {
+             screenState: root.screenState
++            mirrored: root.mirrored
+         }
+     }
+ }
+--- a/modules/sidebar/Wrapper.qml
++++ b/modules/sidebar/Wrapper.qml
+@@ -9,13 +9,15 @@
+     id: root
+ 
+     required property ScreenState screenState
++    required property bool mirrored
+     readonly property Props props: Props {}
+ 
++    readonly property real slideOffset: (-implicitWidth - 5) * offsetScale
+     readonly property bool shouldBeActive: screenState.sidebar && Config.sidebar.enabled
+     property real offsetScale: shouldBeActive ? 0 : 1
+ 
+     visible: offsetScale < 1
+-    anchors.rightMargin: (-implicitWidth - 5) * offsetScale
++
+     implicitWidth: Tokens.sizes.sidebar.width
+     opacity: 1 - offsetScale
+ 
+@@ -29,14 +31,15 @@
+         anchors.top: parent.top
+         anchors.bottom: parent.bottom
+         anchors.left: parent.left
+-        anchors.leftMargin: Tokens.padding.large
+-        anchors.margins: CUtils.clamp(anchors.leftMargin - Config.border.thickness, 0, anchors.leftMargin)
++        anchors.margins: CUtils.clamp(Tokens.padding.large - Config.border.thickness, 0, Tokens.padding.large)
++        anchors.leftMargin: root.mirrored ? anchors.margins : Tokens.padding.large
++        anchors.rightMargin: root.mirrored ? Tokens.padding.large : anchors.margins
+         anchors.bottomMargin: 0
+ 
+         active: root.shouldBeActive || root.visible
+ 
+         sourceComponent: Content {
+-            implicitWidth: Tokens.sizes.sidebar.width - content.anchors.leftMargin - content.anchors.margins
++            implicitWidth: Tokens.sizes.sidebar.width - content.anchors.leftMargin - content.anchors.rightMargin
+             props: root.props
+             screenState: root.screenState
+         }
+--- a/modules/utilities/Wrapper.qml
++++ b/modules/utilities/Wrapper.qml
+@@ -13,6 +13,8 @@
+ 
+     required property ScreenState screenState
+     required property Sidebar.Wrapper sidebar
++    required property bool onTop
++    required property bool mirrored
+     required property BarPopouts.Wrapper popouts
+     property real horizontalStretch
+     property matrix4x4 deformMatrix
+@@ -27,11 +29,12 @@
+     readonly property bool shouldBeActive: screenState.sidebar || (screenState.utilities && Config.utilities.enabled && !(screenState.session && Config.session.enabled))
+     readonly property real totalPadding: content.anchors.margins + CUtils.clamp(content.anchors.margins - Config.border.thickness, 0, content.anchors.margins)
+     readonly property real nonAnimHeight: ((content.item as Content)?.nonAnimHeight ?? 0) + totalPadding
++    readonly property real slideOffset: (-implicitHeight - (onTop ? 0 : 5)) * offsetScale
+     property real offsetScale: shouldBeActive ? 0 : 1
+     property real sidebarLerp
+ 
+     visible: offsetScale < 1
+-    anchors.bottomMargin: (-implicitHeight - 5) * offsetScale
++
+     implicitHeight: content.implicitHeight + totalPadding
+     implicitWidth: sidebar.width * (1 - sidebar.offsetScale) * horizontalStretch * sidebarLerp + Tokens.sizes.utilities.width * (1 - sidebarLerp)
+     opacity: 1 - offsetScale
+@@ -76,6 +79,7 @@
+         anchors.top: parent.top
+         anchors.left: parent.left
+         anchors.margins: Tokens.padding.large
++        anchors.leftMargin: root.mirrored ? root.totalPadding - anchors.margins : anchors.margins
+ 
+         asynchronous: true
+         active: root.shouldBeActive || root.visible
+--- a/utils/BarPosition.qml
++++ b/utils/BarPosition.qml
+@@ -0,0 +1,42 @@
++pragma Singleton
++
++import Quickshell
++import Quickshell.Io
++
++// Which screen edge the bar sits on: left, right, top or bottom, read live from ~/.config/caelestia/bar-position
++Singleton {
++    readonly property string current: {
++        const p = file.text().trim().toLowerCase();
++        return ["left", "right", "top", "bottom"].includes(p) ? p : "left";
++    }
++
++    function isHorizontal(pos: string): bool {
++        return pos === "top" || pos === "bottom";
++    }
++
++    function isLeft(pos: string): bool {
++        return pos === "left";
++    }
++
++    function isTop(pos: string): bool {
++        return pos === "top";
++    }
++
++    function isRight(pos: string): bool {
++        return pos === "right";
++    }
++
++    function isBottom(pos: string): bool {
++        return pos === "bottom";
++    }
++
++    FileView {
++        id: file
++
++        path: `${Paths.config}/bar-position`
++        blockLoading: true
++        watchChanges: true
++        printErrors: false
++        onFileChanged: reload()
++    }
++}
