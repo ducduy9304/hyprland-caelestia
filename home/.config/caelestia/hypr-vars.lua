@@ -22,12 +22,12 @@ return {
     kbWindowBorderedFullscreen = "SUPER + F",
     kbWindowFullscreen         = "SUPER + ALT + F",
 
-    -- SUPER + J / K: previous / next workspace (K no longer opens all panels)
-    kbPrevWs     = { "SUPER + mouse_up", "CTRL + SUPER + Left", "SUPER + Page_Up", "SUPER + J" },
-    kbNextWs     = { "SUPER + mouse_down", "CTRL + SUPER + Right", "SUPER + Page_Down", "SUPER + K" },
+    -- SUPER + K no longer opens all panels: it goes to the next workspace, see hypr-user.lua
     kbShowPanels = {},
 
-    -- Bound in hypr-user.lua instead: screenshot, window switcher, clipboard popup
+    -- Bound in hypr-user.lua instead: previous / next workspace, screenshot, window switcher, clipboard popup
+    kbPrevWs           = {},
+    kbNextWs           = {},
     kbScreenshotFreeze = {},
     kbWindowCycleNext  = {},
     kbWindowCyclePrev  = {},

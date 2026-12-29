@@ -8,6 +8,9 @@
         "wallpaperEnabled": true
     },
     "bar": {
+        "workspaces": {
+            "perMonitor": false
+        },
         "tray": {
             "iconSubs": [
                 {

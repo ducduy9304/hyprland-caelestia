@@ -41,11 +41,57 @@ hl.env("QS_ICON_THEME", "Papirus-Dark")
 hl.monitor({ output = "HDMI-A-1", mode = "highrr", position = "0x0", scale = 1 })
 hl.monitor({ output = "eDP-1", mode = "1920x1200@60", position = "0x1080", scale = 1 })
 
--- Main screen: gets workspace 1 and the cursor at login. "eDP-1" is the laptop, "HDMI-A-1" the external screen
-local main_screen, second_screen = "eDP-1", "HDMI-A-1"
-hl.config({ cursor = { default_monitor = main_screen } })
-hl.workspace_rule({ workspace = "1", monitor = main_screen, default = true })
-hl.workspace_rule({ workspace = "2", monitor = second_screen, default = true })
+-- Main screen: gets the cursor at login. "eDP-1" is the laptop, "HDMI-A-1" the external screen
+hl.config({ cursor = { default_monitor = "eDP-1" } })
+
+-- Each screen has its own 10 workspaces: 1-10 on the first (the laptop), 11-20 on the second, and so on. The bar
+-- shows one strip per 10 (caelestia/nix/monitor-strips.patch), and SUPER + 1..0 stays within the current 10.
+-- Hyprland gives a screen the same id again when it is plugged back in.
+-- rules_only: on a config reload (every wallpaper change reloads the colour scheme) don't move anything
+local function split_workspaces(rules_only)
+    local focused, moved = hl.get_active_monitor(), false
+    for _, m in ipairs(hl.get_monitors()) do
+        local first = m.id * 10 + 1
+        for id = first, first + 9 do
+            hl.workspace_rule({ workspace = tostring(id), monitor = m.name, default = id == first })
+            local ws = hl.get_workspace(id)
+            if not rules_only and ws and ws.monitor and ws.monitor.name ~= m.name then
+                hl.dispatch(hl.dsp.workspace.move({ workspace = id, monitor = m.name }))
+                moved = true
+            end
+        end
+    end
+    if rules_only then return end
+    for _, m in ipairs(hl.get_monitors()) do
+        local first, cur = m.id * 10 + 1, m.active_workspace
+        if cur and (cur.id < first or cur.id > first + 9) then
+            hl.dispatch(hl.dsp.focus({ monitor = m.name }))
+            hl.dispatch(hl.dsp.focus({ workspace = first }))
+            moved = true
+        end
+    end
+    if moved and focused then hl.dispatch(hl.dsp.focus({ monitor = focused.name })) end
+end
+split_workspaces(true)
+hl.on("hyprland.start", function() split_workspaces() end)
+hl.on("monitor.layout_changed", function() split_workspaces() end)
+
+-- Previous / next workspace of the screen in use, stopping at the ends of its 10
+for step, keys in pairs({
+    [-1] = { "SUPER + J", "CTRL + SUPER + Left", "SUPER + Page_Up", "SUPER + mouse_up" },
+    [1] = { "SUPER + K", "CTRL + SUPER + Right", "SUPER + Page_Down", "SUPER + mouse_down" },
+}) do
+    for _, key in ipairs(keys) do
+        hl.bind(key, function()
+            local ws = hl.get_active_workspace()
+            if not ws or ws.id < 1 then return end
+            local id = ws.id + step
+            if math.floor((id - 1) / 10) == math.floor((ws.id - 1) / 10) then
+                hl.dispatch(hl.dsp.focus({ workspace = id }))
+            end
+        end, { repeating = not key:find("mouse") })
+    end
+end
 
 -- The default stop/restart keys call `qs`, which the Nix install does not put on PATH
 for _, key in ipairs({ "CTRL + SUPER + SHIFT + R", "CTRL + SUPER + ALT + R" }) do hl.unbind(key) end

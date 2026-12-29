@@ -63,8 +63,12 @@ New windows open maximized (custom rule). Press `Super + F` to drop back into th
 
 ## Workspaces
 
+Each screen has its own 10 workspaces and its own strip in the bar. These keys act on the screen in use.
+
 | Key | What it does |
 |---|---|
+| `Ctrl + Super + 1` / `2` | Go to the first / second screen's workspaces |
+| `Ctrl + Super + Alt + 1` / `2` | Move the window to the first / second screen |
 | `Super + 1` … `Super + 0` | Go to workspace 1 to 10 |
 | `Super + Alt + 1` … `0` | Move the window there and follow it |
 | `Super + Shift + 1` … `0` | Move the window there and stay here |

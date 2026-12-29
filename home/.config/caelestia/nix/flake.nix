@@ -24,8 +24,9 @@
     # workspace-size.patch: bigger, longer workspaces in a horizontal bar (sizes in ../workspace-size.json)
     # popout-grace.patch: bar menus don't close when the pointer reaches them before they finish opening
     # fprint-resume.patch: the lock screen looks for fingerprints again after the laptop wakes up
+    # monitor-strips.patch: one strip of workspaces per monitor, side by side (10 workspaces each, see hypr-user.lua)
     shell = (cli.inputs.caelestia-shell.packages.${system}.default.override {networkmanager = systemNmcli;}).overrideAttrs (old: {
-      patches = (old.patches or []) ++ [./switcher.patch ./clipboard.patch ./bar-app-icons-only.patch ./hover-delay.patch ./clock-calendar.patch ./launcher-crash.patch ./host-env.patch ./horizontal-bar.patch ./workspace-size.patch ./popout-grace.patch ./fprint-resume.patch];
+      patches = (old.patches or []) ++ [./switcher.patch ./clipboard.patch ./bar-app-icons-only.patch ./hover-delay.patch ./clock-calendar.patch ./launcher-crash.patch ./host-env.patch ./horizontal-bar.patch ./workspace-size.patch ./popout-grace.patch ./fprint-resume.patch ./monitor-strips.patch];
       # Fingerprint unlock: the lock screen looks for this module at a path that only exists on NixOS
       postPatch = (old.postPatch or "") + ''
         substituteInPlace assets/pam.d/fprint --replace-fail /run/current-system/sw/lib/security/pam_fprintd.so ${pkgs.fprintd}/lib/security/pam_fprintd.so
