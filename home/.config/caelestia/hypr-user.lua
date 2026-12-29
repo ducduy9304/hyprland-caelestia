@@ -10,7 +10,7 @@ if not has(home .. "/.local/bin") then new = home .. "/.local/bin:" .. new end
 if new ~= path then hl.env("PATH", new) end
 
 -- Which GPU draws the desktop: "nvidia" or "intel" in ~/.config/caelestia/gpu, used from the next login.
--- The Philips hangs on the NVIDIA card; drawn on Intel it only reached about 62 of 165 fps with blur.
+-- On this Dell the laptop panel and the HDMI port are both wired to Intel, so "intel" lets the NVIDIA card sleep.
 -- Card numbers can change between boots and by-path names contain ":", so look the numbers up each time
 local gpu_file = io.open(home .. "/.config/caelestia/gpu")
 local gpu = gpu_file and gpu_file:read("l") or "intel"
@@ -37,11 +37,11 @@ hl.env("SDL_IM_MODULE", "fcitx")
 -- The Nix-built shell can't load the default Qt theme plugin, so name the icon theme directly
 hl.env("QS_ICON_THEME", "Papirus-Dark")
 
--- Same screens as in GNOME: Philips 165 Hz above the laptop panel at 144 Hz
-hl.monitor({ output = "HDMI-A-1", mode = "1920x1080@165", position = "0x0", scale = 1 })
-hl.monitor({ output = "eDP-1", mode = "1920x1080@144", position = "0x1080", scale = 1 })
+-- Same layout as in GNOME: the HDMI screen, at its highest refresh rate, above the laptop panel
+hl.monitor({ output = "HDMI-A-1", mode = "highrr", position = "0x0", scale = 1 })
+hl.monitor({ output = "eDP-1", mode = "1920x1200@60", position = "0x1080", scale = 1 })
 
--- Main screen: gets workspace 1 and the cursor at login. "eDP-1" is the laptop, "HDMI-A-1" the Philips
+-- Main screen: gets workspace 1 and the cursor at login. "eDP-1" is the laptop, "HDMI-A-1" the external screen
 local main_screen, second_screen = "eDP-1", "HDMI-A-1"
 hl.config({ cursor = { default_monitor = main_screen } })
 hl.workspace_rule({ workspace = "1", monitor = main_screen, default = true })
@@ -53,7 +53,10 @@ hl.bind("CTRL + SUPER + SHIFT + R", hl.dsp.exec_cmd(home .. "/.local/bin/shell-r
 hl.bind("CTRL + SUPER + ALT + R", hl.dsp.exec_cmd(home .. "/.local/bin/shell-restart"), { release = true })
 
 -- Touchpad pointer speed (-1 to 1), same as it was in GNOME. Name from `hyprctl devices`
-hl.device({ name = "elan0521:01-04f3:31b1-touchpad", sensitivity = 0.43 })
+hl.device({ name = "ven_27c6:00-27c6:0f60-touchpad", sensitivity = 0.41 })
+
+-- Mouse pointer speed, same as it was in GNOME; the touchpad line above overrides it
+hl.config({ input = { sensitivity = -0.64 } })
 
 -- Drag a window's edge, or the gap between two windows, to resize
 hl.config({ general = { resize_on_border = true, extend_border_grab_area = 15 } })

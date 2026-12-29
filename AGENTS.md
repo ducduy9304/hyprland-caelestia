@@ -178,7 +178,7 @@ Ubuntu 26.04 (the exact list used on the reference machine):
 ```bash
 sudo apt install -y foot thunar fuzzel cliphist gammastep trash-cli fonts-jetbrains-mono brightnessctl \
   grim slurp swappy wl-clipboard libnotify-bin python3-gi jq btop git nautilus ptyxis \
-  xdg-desktop-portal-gtk gnome-keyring papirus-icon-theme wdisplays
+  xdg-desktop-portal-gtk gnome-keyring papirus-icon-theme wdisplays pavucontrol
 ```
 
 The configs also call three apps that come from their vendors' own apt repos, not Ubuntu's: `brave-browser` (brave.com/linux), `code` (VS Code, packages.microsoft.com) and `netbird-ui` (netbird.io). Install the ones the person uses and adapt the rest (see "Adapt these values").

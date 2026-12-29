@@ -13,7 +13,7 @@
                 {
                     "icon": "",
                     "id": "io.github.koimsurai.Arke",
-                    "image": "/home/phonght/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png"
+                    "image": "/home/phongaits/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png"
                 }
             ]
         },
@@ -88,7 +88,7 @@
                 "pavucontrol"
             ],
             "explorer": [
-                "/home/phonght/.local/bin/arke"
+                "/home/phongaits/.local/bin/arke"
             ],
             "terminal": [
                 "/snap/bin/ghostty",
@@ -107,5 +107,8 @@
                 }
             ]
         }
+    },
+    "lock": {
+        "enableFprint": true
     }
 }

@@ -1,0 +1,25 @@
+--- a/modules/lock/Pam.qml	2026-12-28 00:02:51.556564308 +0700
++++ b/modules/lock/Pam.qml	2026-12-28 00:02:51.568868725 +0700
+@@ -140,8 +140,22 @@
+         maxTries: GlobalConfig.lock.maxHowdyTries
+     }
+ 
++    // Locking on the way to sleep checks for fingerprints while the session is already inactive, so fprintd refuses.
++    // Check again after waking, once the session is active
++    Timer {
++        id: fprintResume
++
++        interval: 2000
++        onTriggered: {
++            if (root.lock.secure)
++                fprint.checkAvailable();
++        }
++    }
++
+     Connections {
+         function onResumed(): void {
++            fprint.abort();
++            fprintResume.restart();
+             if (howdy.canAttempt && !howdy.active && GlobalConfig.lock.triggerHowdyOnWake)
+                 howdy.start();
+         }
