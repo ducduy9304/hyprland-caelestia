@@ -20,3 +20,37 @@ diff -ruN a/modules/notifications/Notification.qml b/modules/notifications/Notif
                              colour: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3onError : root.modelData.urgency === NotificationUrgency.Low ? Colours.palette.m3onSurface : Colours.palette.m3onSecondaryContainer
                              layer.enabled: root.modelData.appIcon.endsWith("symbolic")
                          }
+diff -ruN a/services/NotifData.qml b/services/NotifData.qml
+--- a/services/NotifData.qml
++++ b/services/NotifData.qml
+@@ -137,7 +137,7 @@
+         }
+ 
+         function onAppIconChanged(): void {
+-            notif.appIcon = notif.notification.appIcon;
++            notif.appIcon = notif.resolveAppIcon();
+         }
+ 
+         function onAppNameChanged(): void {
+@@ -224,6 +224,12 @@
+         }
+     }
+ 
++    // Some apps (Antigravity, for one) send no icon, so use the one from their desktop entry
++    function resolveAppIcon(): string {
++        const name = notification.appName;
++        return notification.appIcon || (name && DesktopEntries.heuristicLookup(name)?.icon) || "";
++    }
++
+     Component.onCompleted: {
+         if (!notification)
+             return;
+@@ -231,7 +237,7 @@
+         notificationId = notification.id;
+         summary = notification.summary;
+         body = notification.body;
+-        appIcon = notification.appIcon;
++        appIcon = resolveAppIcon();
+         appName = notification.appName;
+         image = notification.image;
+         maybeTriggerDummyImageLoader();

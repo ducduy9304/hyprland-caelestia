@@ -68,7 +68,7 @@
   "default_icon_size": "large",
   "remember_folder_views": true,
   "keep_running": true,
-  "open_folders_in_arke": true,
+  "open_folders_in_arke": false,
   "win_e_opens_arke": false,
   "single_window": true,
   "nav_scope": "across_tabs",
