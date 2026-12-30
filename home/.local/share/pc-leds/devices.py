@@ -53,9 +53,9 @@ class Case:
 
     def __init__(self, brightness):
         self.scale = brightness / 100
-        self.last = None
         self.fd = os.open(find_hidraw("048d:5711", bytes([0x85, self.REPORT_ID])), os.O_RDWR)
-        self.configure(self.direct_setup())
+        # After a cold boot the chip runs the BIOS effect, so stop that before taking over every LED
+        self.configure([*self.stop_effects(), *self.direct_setup(), *self.black()])
 
     @classmethod
     def packet(cls, *data):
@@ -65,18 +65,25 @@ class Case:
         r, g, b = color
         return struct.pack("<BBIIBBBBI", self.REPORT_ID, register, zones, 0, 0, kind, level, 0, r << 16 | g << 8 | b)
 
+    def stop_effects(self):
+        """Packets that clear every zone while the chip still drives the LEDs."""
+        return [*self.RESET, self.packet(0x32, 0), self.LED_COUNT, *self.CLEAR]
+
     def direct_setup(self):
         """Packets that hand every LED to us, in OpenRGB's order."""
         return [*self.RESET, *self.CLEAR, self.APPLY, self.packet(0x32, 0x7B), self.LED_COUNT]
 
     def builtin(self, effect):
         """Packets that let the chip run one of its own effects."""
-        return [*self.RESET, self.packet(0x32, 0), self.LED_COUNT, *self.CLEAR, effect, self.APPLY]
+        return [*self.stop_effects(), effect, self.APPLY]
 
     def strip(self, header, leds):
         for start in range(0, len(leds), self.LEDS_PER_PACKET):
             data = bytes(c for r, g, b in leds[start:start + self.LEDS_PER_PACKET] for c in (g, r, b))
             yield struct.pack("<BBHB", self.REPORT_ID, header, start * 3, len(data)) + data
+
+    def black(self):
+        return [packet for header in self.HEADERS for packet in self.strip(header, [(0, 0, 0)] * self.HEADER_LEDS)]
 
     def send(self, packet):
         fcntl.ioctl(self.fd, self.HIDIOCSFEATURE, packet.ljust(self.SIZE, b"\0"))
@@ -87,25 +94,21 @@ class Case:
             time.sleep(0.02)
 
     def forget(self):
-        self.last = None
+        pass  # every show() sends everything
 
     def show(self, color):
-        packets = []
+        # Sent even when nothing changed: the fan hub may fall back to its own effect without a steady signal
         for index, (header, (register, zone)) in enumerate(zip(self.HEADERS, self.RGB_ZONES)):
             leds = [[round(c * self.scale) for c in color(CASE + index * 0.7 + led / 12)]
                     for led in range(self.HEADER_LEDS)]
-            packets += self.strip(header, leds)
-            packets.append(self.effect(register, zone, self.STATIC, 255, leds[0]))
-        if packets != self.last:
-            for packet in (*packets, self.packet(0x28, 0x15)):
+            for packet in self.strip(header, leds):
                 self.send(packet)
-            self.last = packets
+            self.send(self.effect(register, zone, self.STATIC, 255, leds[0]))
+        self.send(self.packet(0x28, 0x15))
 
     def off(self):
         # The fans stay lit unless every LED gets black data before the static black effects
-        self.configure(self.direct_setup())
-        for header in self.HEADERS:
-            self.configure(self.strip(header, [(0, 0, 0)] * self.HEADER_LEDS))
+        self.configure([*self.direct_setup(), *self.black()])
         for register, zone, source in ((0x25, 0x20, 0x7A), (0x26, 0x40, 0x78), (0x27, 0x80, 0x70), (0x20, 0x01, None),
                                        (0x22, 0x04, None), (0x24, 0x10, None), (0x91, 0x200, 0x50)):
             if source is not None:
