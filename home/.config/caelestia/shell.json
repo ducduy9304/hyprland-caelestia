@@ -85,14 +85,6 @@
     "clock": {
       "showDate": true,
       "showIcon": false
-    },
-    "tray": {
-      "iconSubs": [
-        {
-          "id": "io.github.koimsurai.Arke",
-          "image": "/home/aits/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png"
-        }
-      ]
     }
   }
 }

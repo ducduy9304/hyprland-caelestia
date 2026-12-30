@@ -191,12 +191,6 @@ PeaZip (archiver with a right-click menu in Nautilus) is not in the Ubuntu archi
 sudo apt install ./peazip_*.LINUX.Qt6-1_amd64.deb python3-nautilus
 ```
 
-Arke (an optional file manager) installs per user with its own script, into `~/.local/arke.app` with `~/.local/bin/arke`. Its tray icon in the bar is set in `shell.json` (`bar.tray.iconSubs`, an absolute path under the person's home):
-
-```bash
-curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
-```
-
 Ubuntu 24.04: the Qt6 build also needs `libqt6printsupport6t64`, which the `.deb` does not pull in (`ldd /usr/lib/peazip/peazip | grep 'not found'` shows `libQt6PrintSupport.so.6`). Add it to the same line.
 
 Ubuntu 24.04: drop `swappy` and `ptyxis` from that line. Install swappy with `nix profile add nixpkgs#swappy` after Nix is in, and keep `gnome-terminal` (or install Ptyxis from Flathub as `app.devsuite.Ptyxis`), then change `terminal` in `hypr-vars.lua` and `general.apps.terminal` in `shell.json` to match.
@@ -343,7 +337,6 @@ sudo install -m 644 <this-repo>/system/etc/polkit-1/rules.d/50-gsr-kms-server.ru
 | CoolerControl (fan and pump control, from apt.coolercontrol.org) opens under XWayland: on Wayland its WebEngine window stays black on NVIDIA (`eglCreateContext failed with error EGL_BAD_CONTEXT`). Delete the file if CoolerControl is not installed | `share/applications/org.coolercontrol.CoolerControl.desktop` |
 | PeaZip submenu in Nautilus' right-click menu (add to archive, extract, extract here, extract to a new folder, test), in both sessions; restart Nautilus (`nautilus -q`) to load it. PeaZip opens dark through a wrapper and is listed as an archive opener | `share/nautilus-python/extensions/peazip_menu.py`, `share/applications/peazip.desktop`, `bin/peazip` |
 | Default apps, cursor, disabled default binds | `hypr-vars.lua` |
-| Arke look and behaviour (dark, details view, preview pane, tray icon). Arke rewrites the file, so copy it instead of linking | `arke/settings.json` |
 | Notification click runs its action, launcher size, weather, no session gif, terminal | `shell.json` |
 | Thinner bar | `shell-tokens.json` |
 | Bar shows each workspace's windows with their real app icons, and no shape on workspaces that have windows | `caelestia/nix/bar-app-icons.patch` |
