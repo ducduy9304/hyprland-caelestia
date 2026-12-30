@@ -1,0 +1,11 @@
+[Unit]
+Description=Case, RAM and GPU LED sync
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -B %h/.local/share/pc-leds/led_sync.py --brightness 50
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

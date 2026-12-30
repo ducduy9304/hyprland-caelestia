@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Control all PC lights: case, RAM, GPU and the CPU cooler display (~/.local/share/pc-leds)
+# Usage: leds on|off|status   turn everything on or off, or show the state
+#        leds MODE            switch the effect; it is kept after a reboot
+set -euo pipefail
+app="$HOME/.local/share/pc-leds"
+services=(led-sync cooler-display)
+
+case "${1:-}" in
+    on)
+        systemctl --user start "${services[@]}"
+        echo "All lights on"
+        ;;
+    off)
+        systemctl --user stop "${services[@]}"
+        failed=0
+        /usr/bin/python3 -B "$app/led_sync.py" --off || failed=1
+        /usr/bin/python3 -B "$app/cooler_display.py" --off || failed=1
+        (( failed )) && exit 1
+        echo "All lights off"
+        ;;
+    status)
+        systemctl --user --no-pager --lines=5 status "${services[@]}" || true
+        ;;
+    cycle|aurora|ice|sunset|stealth|wallpaper)
+        # led-sync notices the new mode within a second
+        mkdir -p "$HOME/.local/state"
+        echo "$1" > "$HOME/.local/state/leds-mode"
+        systemctl --user start "${services[@]}"
+        echo "Mode: $1"
+        ;;
+    *)
+        echo "Usage: leds on|off|status|cycle|aurora|ice|sunset|stealth|wallpaper" >&2
+        exit 2
+        ;;
+esac

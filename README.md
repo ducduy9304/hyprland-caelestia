@@ -188,8 +188,10 @@ After editing a Hyprland file, run `hyprctl reload`. A red bar at the top means 
 | `.local/bin/display-mode`, `display-picker` | `Super + P` picker with GNOME's four tiles (and its icons): extend, duplicate, laptop screen only or external screen only. Extend puts the screens back where wdisplays last placed them. A "Main screen" row picks the screen the cursor starts on at login; workspace 1 is always the leftmost screen |
 | `.local/bin/bt-agent` | Bluetooth pairing agent, so keyboards can pair from the shell's Bluetooth panel |
 | `.local/bin/fcitx5-switch` | `Super + Space`: English / Vietnamese with an EN/VI notification |
+| `.local/bin/leds`, `.local/share/pc-leds/`, `.config/systemd/user/led-sync.service`, `cooler-display.service` | Optional, off by default: one colour theme for the case, RAM and GPU lights of my desktop PC, and CPU stats on its cooler display. `leds wallpaper` follows the wallpaper. Only for the hardware listed in AGENTS.md ("Optional: PC case LEDs") |
 | `system/etc/tmpfiles.d/nix-unix-chkpwd.conf` | Lets the Nix-built lock screen check passwords |
 | `system/etc/polkit-1/rules.d/50-gsr-kms-server.rules` | Screen recording starts without a password prompt (pinned to one recorder build) |
+| `system/etc/udev/rules.d/60-pc-leds.rules` | Optional: lets `leds` reach the LED chips without sudo |
 
 ## Reference links
 

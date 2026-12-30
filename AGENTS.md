@@ -414,6 +414,32 @@ The changes to `environment.d` and autostart apply from the next login. Check in
 | VS Code says "OS keyring couldn't be identified" in Hyprland | Add `"password-store": "gnome-libsecret"` to `~/.vscode/argv.json` |
 | Wallpapers | Put images in `~/Pictures/Wallpapers`. On Ubuntu, `cp /usr/share/backgrounds/*.{jpg,png} ~/Pictures/Wallpapers/` gives a starting set |
 
+### Optional: PC case LEDs
+
+Skip this unless the person asks for it and the PC has this exact hardware. Phase 6 copies the files to every machine, but nothing runs until the services are enabled. `led-sync` drives the case, RAM and GPU lights as one, `cooler-display` shows CPU stats on the cooler's screen, and `leds` switches both.
+
+| Part | Chip | Check |
+|---|---|---|
+| Case fans | Gigabyte RGB Fusion 2 (Z890 EAGLE WIFI7) | `lsusb -d 048d:5711` |
+| CPU cooler display | USB HID `5131:2007` | `lsusb -d 5131:2007` |
+| RAM | ENE `AUDA0-E6K5-0101` at 0x71 and 0x73 on the Intel SMBus | checked by `led-sync` before it writes |
+| GPU | Gainward RTX 5060, LED chip at 0x49 | checked by `led-sync` before it writes |
+
+A missing LED chip is skipped, so a PC with only some of them still works. For other chips, use OpenRGB instead of changing addresses: writing to the wrong I2C address can damage hardware.
+
+```bash
+sudo apt install -y python3-pil
+sudo install -m 644 <this-repo>/system/etc/udev/rules.d/60-pc-leds.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger
+systemctl --user daemon-reload && systemctl --user enable led-sync.service cooler-display.service
+leds wallpaper
+```
+
+- Modes: `cycle`, `aurora`, `ice`, `sunset`, `stealth`, `wallpaper` (colours from the current wallpaper, following `Super + W`). The mode is kept in `~/.local/state/leds-mode`.
+- Brightness for every mode is `--brightness` in `led-sync.service`; run `systemctl --user daemon-reload && systemctl --user restart led-sync` after changing it.
+- On another board, change `FAN_CHIP`, `FAN_INPUT` and `PUMP_INPUT` in `cooler_display.py` to its sensors.
+- To remove it: `leds off`, then `systemctl --user disable led-sync.service cooler-display.service`.
+
 ## Phase 9: verify
 
 Go through this with the person after a fresh login to Hyprland.

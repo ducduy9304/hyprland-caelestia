@@ -1,0 +1,9 @@
+# Let the logged-in desktop user control the LEDs (bin/leds)
+# Gigabyte RGB Fusion 2 controller: case fans and motherboard
+SUBSYSTEMS=="usb|hidraw", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="5711", TAG+="uaccess"
+# CPU cooler display
+SUBSYSTEMS=="usb|hidraw", ATTRS{idVendor}=="5131", ATTRS{idProduct}=="2007", TAG+="uaccess"
+# Gainward RTX 5060
+SUBSYSTEM=="i2c-dev", ATTR{name}=="NVIDIA i2c adapter 1 at *", TAG+="uaccess"
+# RAM, on the Intel SMBus
+SUBSYSTEM=="i2c-dev", ATTR{name}=="SMBus I801 adapter at *", TAG+="uaccess"
