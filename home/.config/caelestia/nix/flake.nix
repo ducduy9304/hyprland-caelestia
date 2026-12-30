@@ -3,6 +3,12 @@
 
   # Pinned to the installed revision so only the shell's QML gets rebuilt; bump it to upgrade.
   inputs.cli.url = "github:caelestia-dots/cli/fdb3e47038c77ec8e7bb6010ffbcae00501d420b";
+  # Quickshell moved: the address in the pinned shell now answers 404. Same commit, new address;
+  # drop this block once the shell's own flake.nix names the new one.
+  inputs.cli.inputs.caelestia-shell.inputs.quickshell = {
+    url = "git+https://git.outfoxxed.me/quickshell/quickshell?rev=9b0f339b19057f4731bf3b48293307d7ef241671";
+    inputs.nixpkgs.follows = "cli/nixpkgs";
+  };
 
   outputs = {cli, ...}: let
     system = "x86_64-linux";

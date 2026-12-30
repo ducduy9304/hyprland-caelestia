@@ -90,6 +90,10 @@ Continue on 22.04 only if they accept that list. Then it can work this way:
 - Missing apt packages: The PPA ships `fuzzel` for jammy. Get `cliphist`, `swappy` and `ptyxis` from Nix (`nix profile add nixpkgs#cliphist nixpkgs#swappy`) or use GNOME Terminal.
 - Vietnamese input: Jammy has fcitx5 5.0.14 and no `fcitx5-bamboo`. Current fcitx5-bamboo needs fcitx5 5.1.13. Options, all untested: (1) fcitx5 with Bamboo from Nix, e.g. `nix profile add --impure --expr 'let p = (builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux; in p.qt6Packages.fcitx5-with-addons.override { addons = [ p.fcitx5-bamboo ]; }'`, removing the apt `fcitx5` so only one runs; (2) build fcitx5-bamboo tag `1.0.3` or older from source against jammy's fcitx5 (those tags declare no minimum version; needs Go and `fcitx5-modules-dev`); (3) `ppa:bamboo-engine/ibus-bamboo`, which still builds for jammy, but ibus-bamboo crashed under Hyprland on the reference machine.
 
+### The install script (route A on Ubuntu)
+
+`install.sh` runs Phases 1, 2 and 4 to 7 on Ubuntu 24.04 (it also has 26.04's package names, untested), plus the optional LEDs with `--leds`. It skips the bare Hyprland trial (Phase 3), the smaller fixes (Phase 8) and removing ibus. It needs a terminal for its questions and `sudo`, so have the person run it: first `./install.sh --dry-run`, then `./install.sh`, or one step at a time (`./install.sh safety`, then `hyprland`, `apps`, `nix`, `config`, `dots`, `check`). When a step fails, use the matching phase below to find out why. When you change a phase, change the script too.
+
 ## Phase 1: safety net
 
 Back up `~/.config`. It is usually a few GB and takes a couple of minutes.
@@ -468,6 +472,7 @@ Every row here happened on the reference machine.
 | Clicking the screenshot notification does nothing | Ubuntu's `notify-send` 0.8.8 wrongly reports that Caelestia has no action support | `bin/notify-action` talks to D-Bus directly |
 | A bind runs a command with `;`, `&&` or `$(...)` and nothing happens | `hl.dsp.exec_cmd` does not run a shell | Put the logic in a script under `~/.local/bin` |
 | btop toggle (`Ctrl + Shift + Escape`) does nothing after changing the terminal | Caelestia's default toggle starts `fish`, which is a Nix binary not on Hyprland's PATH | `toggles.sysmon.btop.command` in `cli.json` runs `foot ... btop` |
+| `nix profile add` fails with `Failed to fetch git repository 'https://git.outfoxxed.me/outfoxxed/quickshell'` | Quickshell's repository moved to `quickshell/quickshell`, and the pinned shell still names the old address. PCs that had already downloaded it did not notice | `flake.nix` overrides the address with the same commit |
 | `nixGLNvidia`: `cannot coerce null to a string` | nixGL cannot read the version of NVIDIA's open kernel module | `bin/install-nixgl-nvidia` passes `nvidiaVersion` explicitly |
 | `~/.local/bin` appears dozens of times in PATH | Every `hyprctl reload` re-ran the PATH line | Fixed in `hypr-user.lua`: it only prepends when missing |
 | No gear on the login screen | GDM autologin is on | Phase 1 |

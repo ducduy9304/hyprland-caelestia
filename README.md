@@ -10,10 +10,32 @@ This repo holds my personal config, the scripts that fill the gaps, and a runboo
 | [AGENTS.md](AGENTS.md) | Claude Code, Codex, other agents | Step-by-step install for Ubuntu, Fedora and Arch, with checks and every known problem |
 | [CLAUDE.md](CLAUDE.md) | Claude Code | Points to AGENTS.md |
 | [SHORTCUTS.md](SHORTCUTS.md) | People | Every key and gesture |
+| [install.sh](install.sh) | People | Installs everything on Ubuntu 24.04 (26.04 untested) |
 | `home/` | Both | Files that go into `~/` |
 | `system/` | Both | Files that go into `/etc` |
 
 ## Set up another machine
+
+### Ubuntu 24.04: the script
+
+Keep the clone where it is: the configs in `~` are links into it. The script also knows the 26.04 packages, but that is untested, and the `ubuntu-26.04` branch does not have it yet.
+
+```bash
+git clone -b ubuntu-24.04 https://github.com/ducduy9304/hyprland-caelestia.git ~/hyprland-caelestia
+~/hyprland-caelestia/install.sh
+```
+
+It asks before each step, backs up `~/.config`, takes a Timeshift snapshot, and stops if apt wants to remove GNOME, a graphics driver or a kernel. If something fails, fix it and run it again; finished work is skipped.
+
+| Option | What it does |
+|---|---|
+| `--dry-run` | Only prints what it would do |
+| `--leds` | Also sets up the PC case LEDs. Only for the hardware listed in AGENTS.md |
+| `safety`, `hyprland`, `apps`, `nix`, `config`, `dots`, `leds`, `check` | Runs only the steps you name |
+
+You still do these by hand: type the `sudo` password, read apt's list, set your weather city and apps, and install Brave, VS Code and NetBird from their vendors if you use them. Wallpapers and app logins are not in the repo.
+
+### Any distro: an AI agent
 
 1. Clone this repo on the target machine.
 2. Open Claude Code or Codex inside the folder.
