@@ -41,6 +41,7 @@ class Case:
     HIDIOCSFEATURE = 3 << 30 | SIZE << 16 | ord("H") << 8 | 0x06
     HIDIOCGFEATURE = 3 << 30 | SIZE << 16 | ord("H") << 8 | 0x07
     HEADERS = (0x58, 0x59, 0x62)
+    USED_HEADERS = (0x59,)  # the others stay black: sending one header takes 12 ms
     HEADER_LEDS, LEDS_PER_PACKET = 120, 19
     RGB_ZONES = ((0x20, 0x01), (0x22, 0x04), (0x24, 0x10))  # register and zone bit, one color each
     ALL_ZONES = 0x07FF
@@ -109,10 +110,11 @@ class Case:
     def show(self, color):
         # Sent even when nothing changed: the fan hub may fall back to its own effect without a steady signal
         for index, (header, (register, zone)) in enumerate(zip(self.HEADERS, self.RGB_ZONES)):
-            leds = [[round(c * self.scale) for c in color(CASE + index * 0.7 + led / 12)]
-                    for led in range(self.HEADER_LEDS)]
-            for packet in self.strip(header, leds):
-                self.send(packet)
+            count = self.HEADER_LEDS if header in self.USED_HEADERS else 1
+            leds = [[round(c * self.scale) for c in color(CASE + index * 0.7 + led / 12)] for led in range(count)]
+            if header in self.USED_HEADERS:
+                for packet in self.strip(header, leds):
+                    self.send(packet)
             self.send(self.effect(register, zone, self.STATIC, 255, leds[0]))
         self.send(self.packet(0x28, 0x15))
 
@@ -173,6 +175,7 @@ class SmbusDevice:
 class Gpu(SmbusDevice):
     ADDRESS = 0x49
     CONTROL, RED, GREEN, BLUE, BRIGHTNESS, MODE = 0x60, 0x6C, 0x6D, 0x6E, 0x6F, 0xE0
+    MIN_CHANGE = 4  # of 255; smaller steps are hard to see, and the NVIDIA driver burns CPU on every write
 
     def __init__(self, brightness):
         super().__init__("NVIDIA i2c adapter 1 at ", self.ADDRESS)
@@ -192,7 +195,10 @@ class Gpu(SmbusDevice):
         self.transfer(self.WRITE, register, self.BYTE, [value])
 
     def show(self, color):
-        for register, value in zip((self.RED, self.GREEN, self.BLUE), color(GPU)):
+        new = dict(zip((self.RED, self.GREEN, self.BLUE), color(GPU)))
+        if self.last and all(abs(value - self.last[register]) < self.MIN_CHANGE for register, value in new.items()):
+            return
+        for register, value in new.items():
             if self.changed(register, value):
                 self.set(register, value)
 

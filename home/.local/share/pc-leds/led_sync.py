@@ -17,7 +17,7 @@ from effects import EFFECTS
 FPS = 10
 MODE_FILE = os.path.expanduser("~/.local/state/leds-mode")
 MODE_CHECK = 1  # seconds
-RECONNECT = 5  # seconds between attempts to open a missing device, e.g. the GPU before login grants access
+RECONNECT = 1  # seconds between attempts to open a missing device, e.g. the GPU before login grants access
 REFRESH = 2  # seconds between full updates, in case a chip lost its colors (suspend)
 
 

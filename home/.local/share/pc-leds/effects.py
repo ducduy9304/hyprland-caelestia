@@ -1,7 +1,10 @@
 """Light effects. An effect takes the time in seconds and returns color(position), see devices.py."""
 import colorsys
 import math
+import subprocess
+import sys
 
+import wallpaper_colors
 from devices import CASE, GPU
 
 ICE, COLD_WHITE, WHITE = (77, 216, 255), (221, 244, 255), (255, 255, 255)
@@ -83,14 +86,16 @@ class Wallpaper:
         return [blend(a, b, (t - self.fade_start) / self.FADE) for a, b in zip(self.old, self.new)]
 
     def check(self, t):
-        import wallpaper_colors  # only this mode needs Pillow
         self.next_check = t + self.CHECK
         try:
             path = wallpaper_colors.current_wallpaper()
             if not path or path == self.path:
                 return
-            colors = wallpaper_colors.pick_colors(path)
-        except (OSError, ValueError) as error:
+            # In its own process, so the memory Pillow needs is freed again
+            output = subprocess.run([sys.executable, "-B", wallpaper_colors.__file__, path], check=True,
+                                    capture_output=True, text=True).stdout
+            colors = [tuple(bytes.fromhex(word[1:])) for word in output.rsplit("\t", 1)[1].split()]
+        except (OSError, ValueError, IndexError, subprocess.CalledProcessError) as error:
             print(f"Wallpaper not readable, keeping the colors: {error}", flush=True)
             self.next_check = t + self.RETRY
             return

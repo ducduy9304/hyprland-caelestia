@@ -7,8 +7,6 @@ import colorsys
 import os
 import sys
 
-from PIL import Image
-
 PATH_FILE = os.path.expanduser("~/.local/state/caelestia/wallpaper/path.txt")
 HUES = 36  # histogram bins of 10 degrees
 MAX_COLORS = 3
@@ -21,6 +19,7 @@ GRAY = (221, 244, 255)
 
 def pick_colors(path):
     """Return 1 to MAX_COLORS vivid RGB colors, the most prominent one first."""
+    from PIL import Image  # large, so led-sync only loads it in a short-lived process
     with Image.open(path) as image:
         image.draft("RGB", (256, 256))  # decodes large JPEGs much faster
         image = image.convert("RGB")
@@ -56,4 +55,5 @@ def current_wallpaper():
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or [current_wallpaper()]:
-        print(os.path.basename(name), *("#%02X%02X%02X" % color for color in pick_colors(name)))
+        print(os.path.basename(name), end="\t")
+        print(*("#%02X%02X%02X" % color for color in pick_colors(name)))
