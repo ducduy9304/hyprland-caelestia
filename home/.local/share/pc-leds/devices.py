@@ -39,6 +39,7 @@ class Case:
     """
     REPORT_ID, SIZE = 0xCC, 64
     HIDIOCSFEATURE = 3 << 30 | SIZE << 16 | ord("H") << 8 | 0x06
+    HIDIOCGFEATURE = 3 << 30 | SIZE << 16 | ord("H") << 8 | 0x07
     HEADERS = (0x58, 0x59, 0x62)
     HEADER_LEDS, LEDS_PER_PACKET = 120, 19
     RGB_ZONES = ((0x20, 0x01), (0x22, 0x04), (0x24, 0x10))  # register and zone bit, one color each
@@ -54,6 +55,7 @@ class Case:
     def __init__(self, brightness):
         self.scale = brightness / 100
         self.fd = os.open(find_hidraw("048d:5711", bytes([0x85, self.REPORT_ID])), os.O_RDWR)
+        self.identify()
         # After a cold boot the chip runs the BIOS effect, so stop that before taking over every LED
         self.configure([*self.stop_effects(), *self.direct_setup(), *self.black()])
 
@@ -92,6 +94,14 @@ class Case:
         for packet in packets:
             self.send(packet)
             time.sleep(0.02)
+
+    def identify(self):
+        """Ask the chip for its name, as OpenRGB does first.
+
+        After a reboot from Windows the fans ignored all colors, even black, until this was sent.
+        """
+        self.configure([self.packet(0x60)])
+        fcntl.ioctl(self.fd, self.HIDIOCGFEATURE, bytearray(self.packet().ljust(self.SIZE, b"\0")))
 
     def forget(self):
         pass  # every show() sends everything

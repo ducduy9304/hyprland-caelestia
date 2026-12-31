@@ -435,7 +435,7 @@ leds wallpaper
 - Modes: `cycle`, `aurora`, `ice`, `sunset`, `stealth`, `wallpaper` (colours from the current wallpaper, following `Super + W`). The mode is kept in `~/.local/state/leds-mode`.
 - Brightness for every mode is `--brightness` in `led-sync.service`; run `systemctl --user daemon-reload && systemctl --user restart led-sync` after changing it.
 - On another board, change `FAN_CHIP`, `FAN_INPUT` and `PUMP_INPUT` in `cooler_display.py` to its sensors.
-- Case fans spin through their own colours or flicker, and stay lit after `leds off`: the fan hub has left motherboard sync, which software cannot change. Hold the LED button on the case (on some cases the Reset button, so save work first) for 3 to 5 seconds until the fans go dark, then run `leds on`.
+- Case fans spin through their own colours or flicker after a reboot (seen when coming from Windows), and stay lit after `leds off`: the motherboard chip ignores colours until it gets the identify request (`0x60`). `Case.identify()` in `devices.py` sends it at every start, so run `leds off`, then `leds on`. No case button is involved.
 - To remove it: `leds off`, then `systemctl --user disable led-sync.service cooler-display.service`.
 
 ## Phase 9: verify
